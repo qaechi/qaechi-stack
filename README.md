@@ -51,8 +51,15 @@ CVEs.
 | qaechi-parser (PyPI, `parse`, `server`, `otel` extras) | 2.1.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
-| Grafana Tempo | 3.1.1 (internal only: two advisories without a fix yet) |
-| Grafana | 13.3.2 |
+| Grafana Tempo | 3.1.1 (internal network only) |
+| Grafana | 13.3.2, rebuilt with only the Prometheus and Tempo data source plugins |
+
+Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
+clears most findings at the source. Findings that no released upstream version has fixed yet are
+listed in [`.trivyignore.yaml`](.trivyignore.yaml), each scoped to one file, with a reason and an
+expiry date. When an entry expires the scan fails again, and entries are removed as soon as a fixed
+release is pinned. Current exceptions (reviewed 2026-11-30, expire 2026-12-31): Tempo 3.1.1
+(go-jose, x/net DoS) and Grafana's Tempo plugin (x/net DoS, two pseudo-version matches).
 
 ## Layout
 
@@ -60,6 +67,7 @@ CVEs.
 versions.env                 exact versions of every component
 stacks/lite/                 docker compose for the Lite stack
 images/parser/               qaechi-parser image built from PyPI
+images/grafana/              Grafana with only the plugins the stack uses
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder

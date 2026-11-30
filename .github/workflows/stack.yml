@@ -35,20 +35,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE, GRAFANA_IMAGE]
+        image: [parser, grafana, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
         id: img
         run: |
           set -a; . ./versions.env; set +a
-          if [ "${{ matrix.image }}" = parser ]; then
-            docker build -q -t "qaechi/parser:$QAECHI_PARSER_VERSION" \
-              --build-arg PYTHON_IMAGE="$PYTHON_IMAGE" --build-arg QAECHI_PARSER_VERSION="$QAECHI_PARSER_VERSION" images/parser
-            echo "ref=qaechi/parser:$QAECHI_PARSER_VERSION" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT"
-          fi
+          case "$MATRIX_IMAGE" in
+            parser|grafana)
+              # Images this repository builds: scan exactly what the stack runs.
+              printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\n' > .env
+              docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml build "$MATRIX_IMAGE"
+              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml config --images "$MATRIX_IMAGE")
+              echo "ref=$ref" >> "$GITHUB_OUTPUT" ;;
+            *) echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT" ;;
+          esac
         env:
           MATRIX_IMAGE: ${{ matrix.image }}
       # Pinned by commit SHA (v0.36.0). Fails on HIGH/CRITICAL findings that have a fix.
@@ -59,3 +61,5 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+          # Scoped, time-limited exceptions with reasons; expired entries fail the scan again.
+          trivyignores: .trivyignore.yaml

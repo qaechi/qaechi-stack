@@ -1,0 +1,44 @@
+# Time-limited exceptions for the Trivy gate in .github/workflows/stack.yml.
+#
+# Rules: only findings with no fix in any released version of the upstream image, scoped to the
+# exact file, with a reason and an expiry date. When an entry expires CI fails again and forces a
+# review. Remove the entry as soon as an upstream release ships the fix (bump versions.env).
+#
+# Reviewed 2026-11-30 against grafana/tempo 3.1.1 and grafana/grafana 13.3.2, both the latest
+# stable releases. Tempo is never published outside the compose network.
+vulnerabilities:
+  # Tempo 3.1.1 binary
+  - id: CVE-2026-116587
+    paths: ["tempo"]
+    expired_at: 2026-12-31
+    statement: >-
+      go-jose v4.1.4, DoS via crafted RSA parameters in JWKs (fixed in 4.1.6). Tempo here has no
+      JWT or JWKS authentication configured and is reachable only from the internal network.
+  - id: CVE-2026-78661
+    paths: ["tempo"]
+    expired_at: 2026-12-31
+    statement: >-
+      golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). Tempo does not parse untrusted
+      HTML; internal network only.
+
+  # Grafana 13.3.2: the bundled Tempo data source plugin (the only Go plugin kept besides
+  # Prometheus, which has no findings). Other bundled plugins are removed in images/grafana.
+  - id: CVE-2026-78661
+    paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
+    expired_at: 2026-12-31
+    statement: >-
+      golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). The plugin talks only to the
+      stack's own Tempo; Grafana is published on loopback.
+  - id: CVE-2026-21728
+    paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
+    expired_at: 2026-12-31
+    statement: >-
+      Reported against github.com/grafana/tempo pinned as a Go pseudo-version
+      (v1.5.1-0.20260910130453), which Trivy cannot order against the fixed releases. Server-side
+      Tempo issue; the plugin is a client and the Tempo server is 3.1.1.
+  - id: CVE-2026-28377
+    paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
+    expired_at: 2026-12-31
+    statement: >-
+      Same pseudo-version match as CVE-2026-21728 (fixed upstream in 2.10.3); the Tempo server here
+      is 3.1.1.

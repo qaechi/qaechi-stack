@@ -60,7 +60,11 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: ${GRAFANA_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/grafana
+      args:
+        GRAFANA_IMAGE: ${GRAFANA_IMAGE:?set in versions.env}
+    image: qaechi/grafana:local
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
