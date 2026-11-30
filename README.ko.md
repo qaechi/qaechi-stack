@@ -24,7 +24,7 @@ docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-com
 scripts/smoke.sh            # 문서 5개를 파싱하고 지표, trace, 대시보드를 확인
 ```
 
-Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser overview** 대시보드가 홈으로
+Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **qaechi: parser overview** 대시보드가 홈으로
 나옵니다.
 
 | 영역 | 보여 주는 것 |
