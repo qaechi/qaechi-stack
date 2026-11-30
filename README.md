@@ -24,7 +24,7 @@ docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-com
 scripts/smoke.sh            # parses 5 documents and checks metrics, traces and the dashboard
 ```
 
-Open Grafana at <http://127.0.0.1:3000> (user `admin`). The **Qaechi: parser overview** dashboard
+Open Grafana at <http://127.0.0.1:3000> (user `admin`). The **qaechi: parser overview** dashboard
 opens as the home page:
 
 | Section | What it shows |
