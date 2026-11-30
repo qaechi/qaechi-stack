@@ -20,7 +20,14 @@ storage:
     local:
       path: /var/tempo/blocks
 
-compactor:
+# Tempo 3: compaction and retention run in the backend scheduler and worker.
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 168h
+
+backend_worker:
   compaction:
     block_retention: 168h
 

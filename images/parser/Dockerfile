@@ -2,9 +2,15 @@
 ARG PYTHON_IMAGE=python:3.13.18-slim
 FROM ${PYTHON_IMAGE}
 ARG QAECHI_PARSER_VERSION
+# Debian security updates first: the base image can lag behind them by days.
+# Installers are removed at the end: the service never installs anything at runtime, and pip
+# vendors an old copy of setuptools' pkg_resources that scanners report.
 RUN test -n "$QAECHI_PARSER_VERSION" \
+ && apt-get update && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --upgrade pip \
  && pip install --no-cache-dir "qaechi-parser[parse,server,otel]==${QAECHI_PARSER_VERSION}" \
+ && python -m pip uninstall -y setuptools wheel pip \
  && useradd --create-home --uid 10001 qaechi
 USER qaechi
 WORKDIR /home/qaechi
