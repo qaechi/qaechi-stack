@@ -44,8 +44,9 @@ loopback only; VictoriaMetrics and Tempo stay on the internal network.
 your app ──HTTP──▶ parser API ──job──▶ Kafka (qaechi.parse.jobs, 12 partitions)
                        │                    │
                        │         worker x N processes ──▶ PostgreSQL (jobs, results)
-                       │                    └──result event──▶ qaechi.parse.results
-                       └──GET /jobs, /results──▶ PostgreSQL
+                       │                    └──result event──▶ qaechi.parse.results ──▶ qaechi-sink
+                       └──GET /jobs, /results──▶ PostgreSQL          your tables (PostgreSQL, Supabase, ◀──┘
+                                                                     MySQL, MongoDB or a webhook)
 metrics and traces from every process ──▶ VictoriaMetrics, Tempo ──▶ Grafana
 ```
 
@@ -60,6 +61,21 @@ times `QAECHI_WORKER_PROCESSES` (consumer processes each, default 2), up to the 
 jobs topic. Redeliveries are skipped, unreadable messages go to `qaechi.parse.jobs.dlq`, and the
 dashboard's **Queue** section shows both. How it works:
 [Queue mode](https://qaechi.github.io/qaechi-parser/latest/queue-mode/).
+
+**[qaechi-sink](https://github.com/qaechi/qaechi-sink)** writes every finished job, with each value
+and its page and quote, to `qaechi_extractions` and `qaechi_extraction_values` in the same
+PostgreSQL. To load into your own database instead, set `QAECHI_SINK_TARGET` in `.env` to a
+`postgresql://` (Supabase too), `mysql://`, `mongodb://` or `https://` webhook URL.
+
+### Load test
+
+```bash
+python3 scripts/loadtest.py --jobs 300 --concurrency 24
+```
+
+Documents per minute and p50, p95 and p99 from submit to finished. CI runs it on every change to
+the Scale stack and publishes the table in the run summary. The default document takes the parser
+route (no LLM), so it measures the platform itself: API, Kafka, workers and the database.
 
 This stack runs one Kafka node and one PostgreSQL instance for a single host. In production use a
 three-node Kafka cluster or a managed service such as Amazon MSK, and a managed PostgreSQL; point
@@ -76,6 +92,7 @@ CVEs.
 | Component | Version |
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
+| qaechi-sink (PyPI, Scale stack) | 1.0.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
@@ -98,10 +115,12 @@ stacks/lite/                 docker compose for the Lite stack
 stacks/scale/                docker compose for the Scale stack
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
+images/sink/                 qaechi-sink image built from PyPI
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
 scripts/smoke.sh             end-to-end check used by CI
+scripts/loadtest.py          throughput and latency, Markdown output
 ```
 
 ## License

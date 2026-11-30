@@ -9,3 +9,6 @@ updates:
   - package-ecosystem: docker
     directory: /images/grafana
     schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /images/sink
+    schedule: { interval: weekly }

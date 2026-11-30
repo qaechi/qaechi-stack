@@ -76,6 +76,7 @@ services:
         t qaechi.parse.jobs 12 retention.ms=604800000
         t qaechi.parse.results 6 retention.ms=604800000
         t qaechi.parse.jobs.dlq 1 retention.ms=2592000000
+        t qaechi.sink.dlq 1 retention.ms=2592000000
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
     restart: "no"
 
@@ -136,6 +137,32 @@ services:
       <<: *parser-depends
       parser:
         condition: service_started
+    restart: unless-stopped
+
+  # Result events into your database. Here: tables qaechi_extractions and
+  # qaechi_extraction_values in the same PostgreSQL. Point QAECHI_SINK_TARGET at your own
+  # PostgreSQL, Supabase, MySQL, MongoDB or an https:// webhook instead.
+  sink:
+    build:
+      context: ../../images/sink
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_SINK_VERSION: ${QAECHI_SINK_VERSION:?set in versions.env}
+    image: qaechi/sink:${QAECHI_SINK_VERSION}
+    pull_policy: build
+    environment:
+      QAECHI_SINK_TARGET: ${QAECHI_SINK_TARGET:-postgresql://qaechi:${POSTGRES_PASSWORD}@postgres:5432/qaechi}
+      QAECHI_PARSER_URL: http://parser:3100
+      QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+      QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      QAECHI_SINK_WEBHOOK_SECRET: ${QAECHI_SINK_WEBHOOK_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      parser:
+        condition: service_healthy
     restart: unless-stopped
 
   victoriametrics:
