@@ -29,13 +29,28 @@ jobs:
         if: failure()
         run: docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml logs --tail=200
 
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the Scale stack
+        run: |
+          printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\nPOSTGRES_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" "$RANDOM$RANDOM" > .env
+          docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
+      - name: Smoke test
+        run: scripts/smoke.sh scale
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml logs --tail=200
+
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, grafana, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE]
+        image: [parser, grafana, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE, KAFKA_IMAGE, POSTGRES_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image

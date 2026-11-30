@@ -1,0 +1,198 @@
+# Qaechi Scale stack: the API publishes jobs to Kafka, a pool of workers parses them, PostgreSQL
+# holds jobs and results, and the same metrics, traces and Grafana dashboard as the Lite stack.
+#
+#   cp .env.example .env            # set QAECHI_INTERNAL_TOKEN, GRAFANA_ADMIN_PASSWORD, POSTGRES_PASSWORD
+#   docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
+#
+# Parallel jobs = QAECHI_WORKER_REPLICAS x QAECHI_WORKER_PROCESSES (at most the 12 job partitions).
+# Published on loopback only: parser API http://127.0.0.1:3100, Grafana http://127.0.0.1:3000.
+# Kafka, PostgreSQL, VictoriaMetrics and Tempo stay on the internal network.
+name: qaechi-scale
+
+x-parser-env: &parser-env
+  QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+  QAECHI_SOURCE_DIR: /data
+  QAECHI_DATABASE_URL: postgresql://qaechi:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/qaechi
+  QAECHI_QUEUE: kafka
+  QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
+  OTEL_SERVICE_NAME: qaechi-parser
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+
+x-parser-depends: &parser-depends
+  postgres:
+    condition: service_healthy
+  kafka-init:
+    condition: service_completed_successfully
+  victoriametrics:
+    condition: service_healthy
+  tempo:
+    condition: service_started
+
+services:
+  kafka:
+    image: ${KAFKA_IMAGE:?set in versions.env}
+    environment:
+      # One KRaft node (broker and controller). Use three or a managed service (MSK) in production.
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are created explicitly by kafka-init, with the partition counts below.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  kafka-init:
+    image: ${KAFKA_IMAGE:?set in versions.env}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        t() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+              --replication-factor 1 --topic "$$1" --partitions "$$2" --config "$$3"; }
+        t qaechi.parse.jobs 12 retention.ms=604800000
+        t qaechi.parse.results 6 retention.ms=604800000
+        t qaechi.parse.jobs.dlq 1 retention.ms=2592000000
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+    restart: "no"
+
+  postgres:
+    image: ${POSTGRES_IMAGE:?set in versions.env}
+    environment:
+      POSTGRES_USER: qaechi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: qaechi
+    volumes:
+      - pg-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qaechi -d qaechi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  parser:
+    build:
+      context: ../../images/parser
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
+    image: qaechi/parser:${QAECHI_PARSER_VERSION}
+    # Built here, never pulled: a same-named image on a registry is not ours.
+    pull_policy: build
+    environment:
+      <<: *parser-env
+    volumes:
+      - ../../documents:/data:ro
+    ports:
+      - "127.0.0.1:3100:3100"
+    depends_on: *parser-depends
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../../images/parser
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
+    image: qaechi/parser:${QAECHI_PARSER_VERSION}
+    pull_policy: build
+    command: ["qaechi-parser", "worker"]
+    environment:
+      <<: *parser-env
+      QAECHI_WORKER_PROCESSES: ${QAECHI_WORKER_PROCESSES:-2}
+    volumes:
+      - ../../documents:/data:ro
+    deploy:
+      replicas: ${QAECHI_WORKER_REPLICAS:-2}
+    # The image's health check probes the HTTP API, which a worker does not serve.
+    healthcheck:
+      disable: true
+    stop_grace_period: 60s
+    depends_on:
+      <<: *parser-depends
+      parser:
+        condition: service_started
+    restart: unless-stopped
+
+  victoriametrics:
+    image: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    command:
+      - -retentionPeriod=30d
+      - -opentelemetry.usePrometheusNaming
+      - -storageDataPath=/storage
+    volumes:
+      - vm-data:/storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  tempo:
+    image: ${TEMPO_IMAGE:?set in versions.env}
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ../../config/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    restart: unless-stopped
+
+  grafana:
+    build:
+      context: ../../images/grafana
+      args:
+        GRAFANA_IMAGE: ${GRAFANA_IMAGE:?set in versions.env}
+    image: qaechi/grafana:local
+    pull_policy: build
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/qaechi-overview.json
+    volumes:
+      - ../../config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - victoriametrics
+      - tempo
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || curl -fs http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  kafka-data:
+  pg-data:
+  vm-data:
+  tempo-data:
+  grafana-data:
