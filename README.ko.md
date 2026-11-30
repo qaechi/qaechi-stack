@@ -50,8 +50,14 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 | qaechi-parser (PyPI, `parse`, `server`, `otel` extras) | 2.1.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
-| Grafana Tempo | 3.1.1 (내부망 전용: 아직 수정 버전이 없는 권고 2건) |
-| Grafana | 13.3.2 |
+| Grafana Tempo | 3.1.1 (내부망 전용) |
+| Grafana | 13.3.2, Prometheus와 Tempo 데이터 소스 플러그인만 남겨 다시 빌드 |
+
+쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
+원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
+파일 단위 범위, 사유, 만료일과 함께 적습니다. 만료되면 스캔이 다시 실패하고, 수정 버전을 고정하는 즉시
+항목을 지웁니다. 현재 예외(2026-11-30 검토, 2026-12-31 만료): Tempo 3.1.1(go-jose, x/net DoS),
+Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건).
 
 ## 구조
 
@@ -59,6 +65,7 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 versions.env                 모든 구성 요소의 정확한 버전
 stacks/lite/                 Lite 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
+images/grafana/              스택이 쓰는 플러그인만 남긴 Grafana
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결
