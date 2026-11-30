@@ -1,0 +1,61 @@
+# Every change: start the Lite stack, prove metrics, traces and the dashboard work end to end,
+# and scan every image for known vulnerabilities. Weekly: rescan for newly published CVEs.
+name: Stack
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the Lite stack
+        run: |
+          printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" > .env
+          docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml up -d --build --wait
+      - name: Smoke test
+        run: scripts/smoke.sh
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml logs --tail=200
+
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [parser, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE, GRAFANA_IMAGE]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve image
+        id: img
+        run: |
+          set -a; . ./versions.env; set +a
+          if [ "${{ matrix.image }}" = parser ]; then
+            docker build -q -t "qaechi/parser:$QAECHI_PARSER_VERSION" \
+              --build-arg PYTHON_IMAGE="$PYTHON_IMAGE" --build-arg QAECHI_PARSER_VERSION="$QAECHI_PARSER_VERSION" images/parser
+            echo "ref=qaechi/parser:$QAECHI_PARSER_VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          MATRIX_IMAGE: ${{ matrix.image }}
+      # Pinned by commit SHA (v0.36.0). Fails on HIGH/CRITICAL findings that have a fix.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: ${{ steps.img.outputs.ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table

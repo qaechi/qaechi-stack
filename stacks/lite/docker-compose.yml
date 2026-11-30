@@ -1,0 +1,89 @@
+# Qaechi Lite stack: one qaechi-parser service with metrics, traces and a Grafana dashboard.
+#
+#   cp .env.example .env            # set QAECHI_INTERNAL_TOKEN and GRAFANA_ADMIN_PASSWORD
+#   docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml up -d --build --wait
+#
+# Published on loopback only: parser http://127.0.0.1:3100, Grafana http://127.0.0.1:3000.
+# VictoriaMetrics and Tempo stay on the internal network.
+name: qaechi-lite
+
+services:
+  parser:
+    build:
+      context: ../../images/parser
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
+    image: qaechi/parser:${QAECHI_PARSER_VERSION}
+    environment:
+      QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+      QAECHI_SOURCE_DIR: /data
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
+      OTEL_SERVICE_NAME: qaechi-parser
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    volumes:
+      - ../../documents:/data:ro
+    ports:
+      - "127.0.0.1:3100:3100"
+    depends_on:
+      victoriametrics:
+        condition: service_healthy
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+
+  victoriametrics:
+    image: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    command:
+      - -retentionPeriod=30d
+      - -opentelemetry.usePrometheusNaming
+      - -storageDataPath=/storage
+    volumes:
+      - vm-data:/storage
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  tempo:
+    image: ${TEMPO_IMAGE:?set in versions.env}
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ../../config/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    restart: unless-stopped
+
+  grafana:
+    image: ${GRAFANA_IMAGE:?set in versions.env}
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/qaechi-overview.json
+    volumes:
+      - ../../config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - victoriametrics
+      - tempo
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || curl -fs http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  vm-data:
+  tempo-data:
+  grafana-data:
