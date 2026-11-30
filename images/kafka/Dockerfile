@@ -15,10 +15,10 @@ RUN set -eu; \
     cd /opt/kafka/libs; \
     m=https://repo1.maven.org/maven2; \
     replace() { old="$1"; url="$2"; sha="$3"; new="$(basename "$url")"; \
-      ls $old >/dev/null; \
+      ls $old >/dev/null; rm -f $old; \
       wget -q -O "$new" "$url"; \
       echo "$sha  $new" | sha256sum -c -; \
-      rm -f $old; chmod 644 "$new"; }; \
+      chmod 644 "$new"; }; \
     replace 'lz4-java-1.*.jar' "$m/at/yawk/lz4/lz4-java/$LZ4_VERSION/lz4-java-$LZ4_VERSION.jar" "$LZ4_SHA256"; \
     replace 'snappy-java-1.*.jar' "$m/org/xerial/snappy/snappy-java/$SNAPPY_VERSION/snappy-java-$SNAPPY_VERSION.jar" "$SNAPPY_SHA256"; \
     ls lz4-java-* snappy-java-*
