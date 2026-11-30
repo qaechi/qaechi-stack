@@ -9,7 +9,7 @@ RUN test -n "$QAECHI_PARSER_VERSION" \
  && apt-get update && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir "qaechi-parser[parse,server,otel]==${QAECHI_PARSER_VERSION}" \
+ && pip install --no-cache-dir "qaechi-parser[parse,server,otel,kafka,postgres]==${QAECHI_PARSER_VERSION}" \
  && python -m pip uninstall -y setuptools wheel pip \
  && useradd --create-home --uid 10001 qaechi
 USER qaechi

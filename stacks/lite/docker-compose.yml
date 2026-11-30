@@ -15,6 +15,8 @@ services:
         PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
         QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
     image: qaechi/parser:${QAECHI_PARSER_VERSION}
+    # Built here, never pulled: a same-named image on a registry is not ours.
+    pull_policy: build
     environment:
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_SOURCE_DIR: /data
@@ -65,6 +67,7 @@ services:
       args:
         GRAFANA_IMAGE: ${GRAFANA_IMAGE:?set in versions.env}
     image: qaechi/grafana:local
+    pull_policy: build
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"

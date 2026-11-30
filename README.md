@@ -8,7 +8,7 @@ metrics, traces and Grafana dashboards, wired together. Pick the stack that fits
 | Stack | For | Status |
 |---|---|---|
 | **Lite** | One parser service with full observability. PoC, small teams, up to a few thousand documents a day | **Available** |
-| **Scale** | Kafka, a pool of parser workers, Postgres and S3. Continuous high volume | Planned |
+| **Scale** | Kafka, a pool of parser workers and PostgreSQL. Continuous high volume | **Available** |
 | **Batch** | A batch coordinator that splits manifests, tracks progress and writes Parquet and pgvector | Planned |
 
 ## Lite stack
@@ -38,6 +38,33 @@ Put your documents in `documents/` (mounted read-only as the parser's source fol
 API as in the [samples](https://github.com/qaechi/qaechi-examples). Everything is published on
 loopback only; VictoriaMetrics and Tempo stay on the internal network.
 
+## Scale stack
+
+```text
+your app ──HTTP──▶ parser API ──job──▶ Kafka (qaechi.parse.jobs, 12 partitions)
+                       │                    │
+                       │         worker x N processes ──▶ PostgreSQL (jobs, results)
+                       │                    └──result event──▶ qaechi.parse.results
+                       └──GET /jobs, /results──▶ PostgreSQL
+metrics and traces from every process ──▶ VictoriaMetrics, Tempo ──▶ Grafana
+```
+
+```bash
+cp .env.example .env        # also set POSTGRES_PASSWORD
+docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
+scripts/smoke.sh scale      # jobs go through Kafka to the workers; checks PostgreSQL and the queue metrics
+```
+
+The API is the same as in Lite. Parallel jobs are `QAECHI_WORKER_REPLICAS` (containers, default 2)
+times `QAECHI_WORKER_PROCESSES` (consumer processes each, default 2), up to the 12 partitions of the
+jobs topic. Redeliveries are skipped, unreadable messages go to `qaechi.parse.jobs.dlq`, and the
+dashboard's **Queue** section shows both. How it works:
+[Queue mode](https://qaechi.github.io/qaechi-parser/latest/queue-mode/).
+
+This stack runs one Kafka node and one PostgreSQL instance for a single host. In production use a
+three-node Kafka cluster or a managed service such as Amazon MSK, and a managed PostgreSQL; point
+the parser at them with the same variables.
+
 ## Versions and security
 
 Every component is pinned to an exact version in [`versions.env`](versions.env), the latest stable
@@ -48,11 +75,13 @@ CVEs.
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel` extras) | 2.1.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
 | Grafana | 13.3.2, rebuilt without the bundled data source plugins the stack never uses |
+| Apache Kafka (KRaft, Scale stack) | 4.4.0 |
+| PostgreSQL (Scale stack) | 19.0 (Alpine 3.24) |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -66,6 +95,7 @@ release is pinned. Current exceptions (reviewed 2026-11-30, expire 2026-12-31): 
 ```text
 versions.env                 exact versions of every component
 stacks/lite/                 docker compose for the Lite stack
+stacks/scale/                docker compose for the Scale stack
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 config/                      Tempo and Grafana provisioning

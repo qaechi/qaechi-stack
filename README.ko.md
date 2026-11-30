@@ -8,8 +8,8 @@
 | 스택 | 대상 | 상태 |
 |---|---|---|
 | **Lite** | 파서 서비스 1개 + 전체 관측성. PoC, 작은 팀, 하루 수천 건 이하 | **사용 가능** |
-| **Scale** | Kafka, 파서 worker 여러 개, Postgres, S3. 상시 대용량 | 예정 |
-| **Batch** | 매니페스트 분할, 진행률 집계, Parquet·pgvector 출력 | 예정 |
+| **Scale** | Kafka, 파서 worker 여러 개, PostgreSQL. 상시 대용량 | **사용 가능** |
+| **Batch** | 매니페스트 분할, 진행률 집계, Parquet, pgvector 출력 | 예정 |
 
 ## Lite 스택
 
@@ -30,7 +30,7 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 | 영역 | 보여 주는 것 |
 |---|---|
 | 처리량 | 기간 내 작업 수, 성공률, p95, 토큰 0개 작업 비율(파서 경로), 분당 작업 수 |
-| 지연 | 작업 p50·p95, 단계별 p95(fetch, load, chunk, extract, grade, save) |
+| 지연 | 작업 p50, p95, 단계별 p95(fetch, load, chunk, extract, grade, save) |
 | 근거 품질 | 인용이 확인된 값의 비율, `null` 값, 원문에 없는 인용, 근거가 확인된 결과 비율 |
 | Trace | Tempo의 최근 작업. 하나를 열면 모든 단계가 span으로 보임 |
 
@@ -38,20 +38,48 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 [샘플](https://github.com/qaechi/qaechi-examples/blob/main/README.ko.md)과 같습니다. 외부에는 loopback으로만
 열리고, VictoriaMetrics와 Tempo는 내부망에만 있습니다.
 
+## Scale 스택
+
+```text
+내 앱 ──HTTP──▶ parser API ──작업──▶ Kafka (qaechi.parse.jobs, 파티션 12)
+                    │                    │
+                    │         worker x N 프로세스 ──▶ PostgreSQL (작업, 결과)
+                    │                    └──결과 이벤트──▶ qaechi.parse.results
+                    └──GET /jobs, /results──▶ PostgreSQL
+모든 프로세스의 지표와 trace ──▶ VictoriaMetrics, Tempo ──▶ Grafana
+```
+
+```bash
+cp .env.example .env        # POSTGRES_PASSWORD도 설정
+docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
+scripts/smoke.sh scale      # 작업이 Kafka를 거쳐 worker로 가는지, PostgreSQL과 큐 지표까지 확인
+```
+
+API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS`(컨테이너 수, 기본 2) 곱하기
+`QAECHI_WORKER_PROCESSES`(컨테이너당 consumer 프로세스 수, 기본 2)이고, 작업 토픽의 파티션 12개가
+상한입니다. 재전달은 건너뛰고, 읽을 수 없는 메시지는 `qaechi.parse.jobs.dlq`로 보내며, 대시보드의
+**Queue** 영역에서 둘 다 볼 수 있습니다. 동작 방식:
+[큐 모드](https://qaechi.github.io/qaechi-parser/latest/ko/queue-mode/).
+
+이 스택은 한 서버용으로 Kafka 노드 1개와 PostgreSQL 1개를 띄웁니다. 운영 환경에서는 3노드 Kafka 클러스터나
+Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환경 변수로 연결하세요.
+
 ## 버전과 보안
 
 모든 구성 요소는 [`versions.env`](versions.env)에 정확한 버전으로 고정합니다. 갱신 시점의 최신 안정 버전을
 쓰고, OSV 취약점 DB로 확인합니다. CI는 변경마다 스택을 실제로 띄워 smoke 테스트를 돌리고,
-**모든 이미지를 Trivy로 스캔해 수정 가능한 HIGH·CRITICAL 취약점이 있으면 실패**합니다. 매주 정기 실행으로
+**모든 이미지를 Trivy로 스캔해 수정 가능한 HIGH, CRITICAL 취약점이 있으면 실패**합니다. 매주 정기 실행으로
 새로 공개된 취약점도 잡습니다.
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel` extras) | 2.1.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
 | Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
+| Apache Kafka (KRaft, Scale 스택) | 4.4.0 |
+| PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24) |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -64,6 +92,7 @@ Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건).
 ```text
 versions.env                 모든 구성 요소의 정확한 버전
 stacks/lite/                 Lite 스택 docker compose
+stacks/scale/                Scale 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 config/                      Tempo, Grafana 설정
