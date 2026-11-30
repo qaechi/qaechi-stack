@@ -51,7 +51,7 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
-| Grafana | 13.3.2, Prometheus와 Tempo 데이터 소스 플러그인만 남겨 다시 빌드 |
+| Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -65,7 +65,7 @@ Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건).
 versions.env                 모든 구성 요소의 정확한 버전
 stacks/lite/                 Lite 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
-images/grafana/              스택이 쓰는 플러그인만 남긴 Grafana
+images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결

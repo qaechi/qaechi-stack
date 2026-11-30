@@ -52,7 +52,7 @@ CVEs.
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
-| Grafana | 13.3.2, rebuilt with only the Prometheus and Tempo data source plugins |
+| Grafana | 13.3.2, rebuilt without the bundled data source plugins the stack never uses |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -67,7 +67,7 @@ release is pinned. Current exceptions (reviewed 2026-11-30, expire 2026-12-31): 
 versions.env                 exact versions of every component
 stacks/lite/                 docker compose for the Lite stack
 images/parser/               qaechi-parser image built from PyPI
-images/grafana/              Grafana with only the plugins the stack uses
+images/grafana/              Grafana without unused bundled data source plugins
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
