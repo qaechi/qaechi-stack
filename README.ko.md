@@ -95,8 +95,8 @@ Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
 | Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
-| Apache Kafka (KRaft, Scale 스택) | 4.4.0 |
-| PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24) |
+| Apache Kafka (KRaft, Scale 스택) | 4.4.0, Alpine 업데이트와 수정판 lz4-java 1.11.4, snappy-java 1.1.10.9로 다시 빌드 |
+| PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24), Alpine 업데이트로 다시 빌드, gosu 없이 `postgres` 사용자로 실행 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -113,6 +113,7 @@ stacks/scale/                Scale 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
+images/kafka/, images/postgres/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결

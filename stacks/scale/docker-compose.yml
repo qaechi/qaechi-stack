@@ -35,7 +35,12 @@ x-parser-depends: &parser-depends
 
 services:
   kafka:
-    image: ${KAFKA_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/kafka
+      args:
+        KAFKA_IMAGE: ${KAFKA_IMAGE:?set in versions.env}
+    image: qaechi/kafka:local
+    pull_policy: build
     environment:
       # One KRaft node (broker and controller). Use three or a managed service (MSK) in production.
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
@@ -63,7 +68,12 @@ services:
     restart: unless-stopped
 
   kafka-init:
-    image: ${KAFKA_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/kafka
+      args:
+        KAFKA_IMAGE: ${KAFKA_IMAGE:?set in versions.env}
+    image: qaechi/kafka:local
+    pull_policy: build
     depends_on:
       kafka:
         condition: service_healthy
@@ -81,7 +91,12 @@ services:
     restart: "no"
 
   postgres:
-    image: ${POSTGRES_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/postgres
+      args:
+        POSTGRES_IMAGE: ${POSTGRES_IMAGE:?set in versions.env}
+    image: qaechi/postgres:local
+    pull_policy: build
     environment:
       POSTGRES_USER: qaechi
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}

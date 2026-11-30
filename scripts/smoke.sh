@@ -49,8 +49,10 @@ if [ "$STACK" = scale ]; then
   rows=$("${COMPOSE[@]}" exec -T postgres psql -U qaechi -d qaechi -tAc \
          "select count(*) from qaechi_jobs where status = 'succeeded' and document_id like 'smoke-%'")
   echo "succeeded jobs in PostgreSQL = $rows"; [ "$rows" -ge 5 ]
+  # Informational only. The full output is kept (no head): cutting the pipe short makes the
+  # Kafka tool exit 255, which pipefail would turn into a failed smoke test.
   "${COMPOSE[@]}" exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh \
-    --bootstrap-server localhost:9092 --describe --group qaechi-parser-worker | head -8
+    --bootstrap-server localhost:9092 --describe --group qaechi-parser-worker || true
 
   echo "== sink: results landed in the app tables with their evidence"
   for _ in $(seq 1 30); do

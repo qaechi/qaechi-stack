@@ -97,8 +97,8 @@ CVEs.
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
 | Grafana | 13.3.2, rebuilt without the bundled data source plugins the stack never uses |
-| Apache Kafka (KRaft, Scale stack) | 4.4.0 |
-| PostgreSQL (Scale stack) | 19.0 (Alpine 3.24) |
+| Apache Kafka (KRaft, Scale stack) | 4.4.0, rebuilt with Alpine updates and patched lz4-java 1.11.4 and snappy-java 1.1.10.9 |
+| PostgreSQL (Scale stack) | 19.0 (Alpine 3.24), rebuilt with Alpine updates, runs as `postgres` without gosu |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -116,6 +116,7 @@ stacks/scale/                docker compose for the Scale stack
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 images/sink/                 qaechi-sink image built from PyPI
+images/kafka/, images/postgres/  official images with security fixes not yet released upstream
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder

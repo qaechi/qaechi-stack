@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, grafana, sink, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE, KAFKA_IMAGE, POSTGRES_IMAGE]
+        image: [parser, grafana, sink, kafka, postgres, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
@@ -63,9 +63,8 @@ jobs:
         run: |
           set -a; . ./versions.env; set +a
           case "$MATRIX_IMAGE" in
-            parser|grafana|sink)
+            parser|grafana|sink|kafka|postgres)
               # Images this repository builds: scan exactly what the stack runs.
-              # The Scale stack builds all three (parser, grafana, sink).
               printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
               docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml build "$MATRIX_IMAGE"
               ref=$(docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml config --format json | jq -r --arg s "$MATRIX_IMAGE" '.services[$s].image')
