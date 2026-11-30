@@ -47,7 +47,7 @@ jobs:
               # Images this repository builds: scan exactly what the stack runs.
               printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\n' > .env
               docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml build "$MATRIX_IMAGE"
-              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml config --images "$MATRIX_IMAGE")
+              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml config --format json | jq -r --arg s "$MATRIX_IMAGE" '.services[$s].image')
               echo "ref=$ref" >> "$GITHUB_OUTPUT" ;;
             *) echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT" ;;
           esac
