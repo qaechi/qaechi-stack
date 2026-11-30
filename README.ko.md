@@ -44,8 +44,9 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **Qaechi: parser o
 내 앱 ──HTTP──▶ parser API ──작업──▶ Kafka (qaechi.parse.jobs, 파티션 12)
                     │                    │
                     │         worker x N 프로세스 ──▶ PostgreSQL (작업, 결과)
-                    │                    └──결과 이벤트──▶ qaechi.parse.results
-                    └──GET /jobs, /results──▶ PostgreSQL
+                    │                    └──결과 이벤트──▶ qaechi.parse.results ──▶ qaechi-sink
+                    └──GET /jobs, /results──▶ PostgreSQL       내 테이블 (PostgreSQL, Supabase, ◀──┘
+                                                               MySQL, MongoDB, webhook)
 모든 프로세스의 지표와 trace ──▶ VictoriaMetrics, Tempo ──▶ Grafana
 ```
 
@@ -61,6 +62,21 @@ API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS
 **Queue** 영역에서 둘 다 볼 수 있습니다. 동작 방식:
 [큐 모드](https://qaechi.github.io/qaechi-parser/latest/ko/queue-mode/).
 
+**[qaechi-sink](https://github.com/qaechi/qaechi-sink/blob/main/README.ko.md)**가 끝난 작업마다 값과
+페이지, 인용을 같은 PostgreSQL의 `qaechi_extractions`, `qaechi_extraction_values`에 씁니다. 내 DB로
+적재하려면 `.env`의 `QAECHI_SINK_TARGET`을 `postgresql://`(Supabase 포함), `mysql://`, `mongodb://`,
+또는 `https://` webhook 주소로 바꾸세요.
+
+### 부하 테스트
+
+```bash
+python3 scripts/loadtest.py --jobs 300 --concurrency 24
+```
+
+분당 문서 수와 제출부터 완료까지의 p50, p95, p99를 보여 줍니다. CI가 Scale 스택이 바뀔 때마다 실행해
+run 요약에 표를 올립니다. 기본 문서는 파서 경로(LLM 없음)를 타므로 플랫폼 자체(API, Kafka, worker,
+DB)의 성능을 잽니다.
+
 이 스택은 한 서버용으로 Kafka 노드 1개와 PostgreSQL 1개를 띄웁니다. 운영 환경에서는 3노드 Kafka 클러스터나
 Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환경 변수로 연결하세요.
 
@@ -74,12 +90,13 @@ Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환
 | 구성 요소 | 버전 |
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
+| qaechi-sink (PyPI, Scale 스택) | 1.0.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
 | Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
-| Apache Kafka (KRaft, Scale 스택) | 4.4.0 |
-| PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24) |
+| Apache Kafka (KRaft, Scale 스택) | 4.4.0, Alpine 업데이트와 수정판 lz4-java 1.11.4, snappy-java 1.1.10.9로 다시 빌드 |
+| PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24), Alpine 업데이트로 다시 빌드, gosu 없이 `postgres` 사용자로 실행 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -95,10 +112,13 @@ stacks/lite/                 Lite 스택 docker compose
 stacks/scale/                Scale 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
+images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
+images/kafka/, images/postgres/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결
 scripts/smoke.sh             CI가 쓰는 종단 간 점검
+scripts/loadtest.py          처리량과 지연 측정, Markdown 출력
 ```
 
 ## 라이선스

@@ -9,3 +9,12 @@ updates:
   - package-ecosystem: docker
     directory: /images/grafana
     schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /images/sink
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /images/kafka
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /images/postgres
+    schedule: { interval: weekly }

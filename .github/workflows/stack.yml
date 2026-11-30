@@ -40,6 +40,11 @@ jobs:
           docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
       - name: Smoke test
         run: scripts/smoke.sh scale
+      # Published as the job summary: documents per minute and p95 on a GitHub-hosted runner.
+      - name: Load test
+        env:
+          LOADTEST_LABEL: "GitHub-hosted runner, 4 vCPU, 2 workers x 2 processes"
+        run: python3 scripts/loadtest.py --jobs 300 --concurrency 24 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Logs
         if: failure()
         run: docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml logs --tail=200
@@ -50,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, grafana, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE, KAFKA_IMAGE, POSTGRES_IMAGE]
+        image: [parser, grafana, sink, kafka, postgres, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
@@ -58,11 +63,11 @@ jobs:
         run: |
           set -a; . ./versions.env; set +a
           case "$MATRIX_IMAGE" in
-            parser|grafana)
+            parser|grafana|sink|kafka|postgres)
               # Images this repository builds: scan exactly what the stack runs.
-              printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\n' > .env
-              docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml build "$MATRIX_IMAGE"
-              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml config --format json | jq -r --arg s "$MATRIX_IMAGE" '.services[$s].image')
+              printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
+              docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml build "$MATRIX_IMAGE"
+              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml config --format json | jq -r --arg s "$MATRIX_IMAGE" '.services[$s].image')
               echo "ref=$ref" >> "$GITHUB_OUTPUT" ;;
             *) echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT" ;;
           esac
