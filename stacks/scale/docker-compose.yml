@@ -1,12 +1,13 @@
 # Qaechi Scale stack: the API publishes jobs to Kafka, a pool of workers parses them, PostgreSQL
-# holds jobs and results, and the same metrics, traces and Grafana dashboard as the Lite stack.
+# holds jobs and results, Redis holds the shared result cache and model rate limit, and the same
+# metrics, traces and Grafana dashboard as the Lite stack.
 #
 #   cp .env.example .env            # set QAECHI_INTERNAL_TOKEN, GRAFANA_ADMIN_PASSWORD, POSTGRES_PASSWORD
 #   docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
 #
 # Parallel jobs = QAECHI_WORKER_REPLICAS x QAECHI_WORKER_PROCESSES (at most the 12 job partitions).
 # Published on loopback only: parser API http://127.0.0.1:3100, Grafana http://127.0.0.1:3000.
-# Kafka, PostgreSQL, VictoriaMetrics and Tempo stay on the internal network.
+# Kafka, PostgreSQL, Redis, VictoriaMetrics and Tempo stay on the internal network.
 name: qaechi-scale
 
 x-parser-env: &parser-env
@@ -18,6 +19,13 @@ x-parser-env: &parser-env
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
   QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
+  # One Redis for the API and every worker: a result is reused by any process, and model calls
+  # stay under QAECHI_LLM_RPM / QAECHI_LLM_TPM in total, not per process. 0 = no limit.
+  QAECHI_REDIS_URL: redis://redis:6379/0
+  QAECHI_CACHE: ${QAECHI_CACHE:-on}
+  QAECHI_CACHE_TTL_SECONDS: ${QAECHI_CACHE_TTL_SECONDS:-86400}
+  QAECHI_LLM_RPM: ${QAECHI_LLM_RPM:-0}
+  QAECHI_LLM_TPM: ${QAECHI_LLM_TPM:-0}
   OTEL_SERVICE_NAME: qaechi-parser
   OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
@@ -28,6 +36,8 @@ x-parser-depends: &parser-depends
     condition: service_healthy
   kafka-init:
     condition: service_completed_successfully
+  redis:
+    condition: service_healthy
   victoriametrics:
     condition: service_healthy
   tempo:
@@ -105,6 +115,33 @@ services:
       - pg-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qaechi -d qaechi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # When memory runs out, the least recently used keys go first: old cache entries, not the
+  # rate-limit buckets every model call touches. Nothing is written to disk: after a restart the
+  # cache starts empty and the buckets start full.
+  redis:
+    build:
+      context: ../../images/redis
+      args:
+        REDIS_IMAGE: ${REDIS_IMAGE:?set in versions.env}
+    image: qaechi/redis:local
+    pull_policy: build
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30

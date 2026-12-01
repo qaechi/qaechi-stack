@@ -8,7 +8,7 @@ metrics, traces and Grafana dashboards, wired together. Pick the stack that fits
 | Stack | For | Status |
 |---|---|---|
 | **Lite** | One parser service with full observability. PoC, small teams, up to a few thousand documents a day | **Available** |
-| **Scale** | Kafka, a pool of parser workers and PostgreSQL. Continuous high volume | **Available** |
+| **Scale** | Kafka, a pool of parser workers, PostgreSQL and Redis. Continuous high volume | **Available** |
 | **Batch** | A batch coordinator that splits manifests, tracks progress and writes Parquet and pgvector | Planned |
 
 ## Lite stack
@@ -38,12 +38,17 @@ Put your documents in `documents/` (mounted read-only as the parser's source fol
 API as in the [samples](https://github.com/qaechi/qaechi-examples). Everything is published on
 loopback only; VictoriaMetrics and Tempo stay on the internal network.
 
+Lite runs without Redis. To keep model calls under your provider's limits, set `QAECHI_LLM_RPM`
+and `QAECHI_LLM_TPM` in `.env`; the one parser process enforces them itself. `QAECHI_CACHE=on`
+reuses results for the same file and request from that process's memory.
+
 ## Scale stack
 
 ```text
 your app ──HTTP──▶ parser API ──job──▶ Kafka (qaechi.parse.jobs, 12 partitions)
                        │                    │
                        │         worker x N processes ──▶ PostgreSQL (jobs, results)
+                       │                    ├──cache, rate limit──▶ Redis (shared with the API)
                        │                    └──result event──▶ qaechi.parse.results ──▶ qaechi-sink
                        └──GET /jobs, /results──▶ PostgreSQL          your tables (PostgreSQL, Supabase, ◀──┘
                                                                      MySQL, MongoDB or a webhook)
@@ -53,7 +58,7 @@ metrics and traces from every process ──▶ VictoriaMetrics, Tempo ──▶
 ```bash
 cp .env.example .env        # also set POSTGRES_PASSWORD
 docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
-scripts/smoke.sh scale      # jobs go through Kafka to the workers; checks PostgreSQL and the queue metrics
+scripts/smoke.sh scale      # jobs go through Kafka to the workers; checks PostgreSQL, the queue metrics and a cache hit
 ```
 
 The API is the same as in Lite. Parallel jobs are `QAECHI_WORKER_REPLICAS` (containers, default 2)
@@ -61,6 +66,20 @@ times `QAECHI_WORKER_PROCESSES` (consumer processes each, default 2), up to the 
 jobs topic. Redeliveries are skipped, unreadable messages go to `qaechi.parse.jobs.dlq`, and the
 dashboard's **Queue** section shows both. How it works:
 [Queue mode](https://qaechi.github.io/qaechi-parser/latest/queue-mode/).
+
+The API and every worker share one **Redis**:
+
+- **Result cache** (on by default here, `QAECHI_CACHE`): a file already processed with the same
+  request returns the stored result instead of being extracted again, whichever process gets the
+  job. Entries expire after `QAECHI_CACHE_TTL_SECONDS` (default one day); beyond `REDIS_MAXMEMORY`
+  (default 256 MB) the least recently used entries are evicted.
+- **Model rate limit** (`QAECHI_LLM_RPM`, `QAECHI_LLM_TPM`, off by default): the limits hold for
+  all processes together, so set them a little below what your provider grants, not divided by
+  the number of workers.
+
+Redis keeps nothing on disk: after a restart the cache starts empty. `GET /health` shows `cache`
+and `llm_rate_limit`. Details:
+[Caching and rate limits](https://qaechi.github.io/qaechi-parser/latest/caching-and-rate-limits/).
 
 **[qaechi-sink](https://github.com/qaechi/qaechi-sink)** writes every finished job, with each value
 and its page and quote, to `qaechi_extractions` and `qaechi_extraction_values` in the same
@@ -76,10 +95,13 @@ python3 scripts/loadtest.py --jobs 300 --concurrency 24
 Documents per minute and p50, p95 and p99 from submit to finished. CI runs it on every change to
 the Scale stack and publishes the table in the run summary. The default document takes the parser
 route (no LLM), so it measures the platform itself: API, Kafka, workers and the database.
+With the result cache on, every job after the first is served from Redis; set `QAECHI_CACHE=off`
+in `.env` to measure extraction on every job.
 
-This stack runs one Kafka node and one PostgreSQL instance for a single host. In production use a
-three-node Kafka cluster or a managed service such as Amazon MSK, and a managed PostgreSQL; point
-the parser at them with the same variables.
+This stack runs one Kafka node, one PostgreSQL instance and one Redis for a single host. In
+production use a three-node Kafka cluster or a managed service such as Amazon MSK, a managed
+PostgreSQL and a managed Redis-compatible service such as Amazon ElastiCache; point the parser at
+them with the same variables (`QAECHI_REDIS_URL`, `rediss://` for TLS).
 
 ## Versions and security
 
@@ -91,7 +113,7 @@ CVEs.
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.4.1 |
 | qaechi-sink (PyPI, Scale stack) | 1.0.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -99,6 +121,7 @@ CVEs.
 | Grafana | 13.3.2, rebuilt without the bundled data source plugins the stack never uses |
 | Apache Kafka (KRaft, Scale stack) | 4.4.0, rebuilt with Alpine updates and patched lz4-java 1.11.4 and snappy-java 1.1.10.9 |
 | PostgreSQL (Scale stack) | 19.0 (Alpine 3.24), rebuilt with Alpine updates, runs as `postgres` without gosu |
+| Redis (Scale stack) | 8.12.0 (Alpine 3.23), rebuilt with Alpine updates, runs as `redis`, internal network only |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -116,7 +139,7 @@ stacks/scale/                docker compose for the Scale stack
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 images/sink/                 qaechi-sink image built from PyPI
-images/kafka/, images/postgres/  official images with security fixes not yet released upstream
+images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
