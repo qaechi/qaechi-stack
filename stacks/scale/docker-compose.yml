@@ -218,7 +218,12 @@ services:
     restart: unless-stopped
 
   victoriametrics:
-    image: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/victoriametrics
+      args:
+        VICTORIAMETRICS_IMAGE: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    image: qaechi/victoriametrics:local
+    pull_policy: build
     command:
       - -retentionPeriod=30d
       - -opentelemetry.usePrometheusNaming
