@@ -2,7 +2,8 @@
 # End-to-end check of a running stack: parse documents, then confirm that metrics reached
 # VictoriaMetrics, traces reached Tempo and Grafana serves the dashboard.
 #   scripts/smoke.sh           Lite stack
-#   scripts/smoke.sh scale     Scale stack: jobs go through Kafka to the workers
+#   scripts/smoke.sh scale     Scale stack: jobs go through Kafka to the workers, and a repeated
+#                              job is served from the shared Redis cache
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STACK=${1:-lite}
@@ -11,18 +12,27 @@ TOKEN=$(grep '^QAECHI_INTERNAL_TOKEN=' .env | cut -d= -f2)
 GPASS=$(grep '^GRAFANA_ADMIN_PASSWORD=' .env | cut -d= -f2)
 P=http://127.0.0.1:3100
 
-echo "== parse 5 documents"
-for i in 1 2 3 4 5; do
+api() { curl -fsS "$P$1" -H "X-Internal-Token: $TOKEN"; }
+# Parses ledger.csv as document $1, waits until the job succeeds and prints its job ID.
+parse() {
+  local job status
   job=$(curl -fsS -X POST "$P/jobs" -H "X-Internal-Token: $TOKEN" -H "Content-Type: application/json" \
-        -d "{\"documentId\":\"smoke-$i\",\"source\":\"ledger.csv\",\"docType\":\"ledger\",\"lines\":true}" \
+        -d "{\"documentId\":\"$1\",\"source\":\"ledger.csv\",\"docType\":\"ledger\",\"lines\":true}" \
         | python3 -c 'import sys,json;print(json.load(sys.stdin)["jobId"])')
   for _ in $(seq 1 90); do   # the first queued job also waits for the worker group to join
-    status=$(curl -fsS "$P/jobs/$job" -H "X-Internal-Token: $TOKEN" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')
+    status=$(api "/jobs/$job" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')
     [ "$status" = succeeded ] && break
-    [ "$status" = failed ] && { echo "job $job failed"; exit 1; }
+    [ "$status" = failed ] && { echo "job $job failed" >&2; exit 1; }
     sleep 1
   done
-  echo "job $i: $status"
+  echo "$1: $status" >&2
+  [ "$status" = succeeded ]
+  echo "$job"
+}
+
+echo "== parse 5 documents"
+for i in 1 2 3 4 5; do
+  parse "smoke-$i" > /dev/null
 done
 
 vm() { "${COMPOSE[@]}" exec -T victoriametrics wget -qO- "http://127.0.0.1:8428/api/v1/query?query=$1"; }
@@ -65,6 +75,25 @@ if [ "$STACK" = scale ]; then
   vals=$("${COMPOSE[@]}" exec -T postgres psql -U qaechi -d qaechi -tAc \
          "select count(*) from qaechi_extraction_values v join qaechi_extractions e using (job_id) where e.document_id like 'smoke-%'")
   echo "qaechi_extraction_values rows = $vals"; [ "$vals" -ge 5 ]
+
+  echo "== cache: a repeated job reuses the stored result through Redis"
+  api /health | python3 -c 'import sys,json;h=json.load(sys.stdin);print("cache:",h.get("cache"),"| llm_rate_limit:",h.get("llm_rate_limit"));assert h.get("cache")=="redis"'
+  job=$(parse smoke-repeat)
+  rid=$(api "/jobs/$job" | python3 -c 'import sys,json;print(json.load(sys.stdin)["resultId"])')
+  api "/results/$rid" | python3 -c '
+import sys,json
+r=json.load(sys.stdin)
+hit=[n for n in r.get("notes") or [] if n.startswith("cache: reused result")]
+print("repeated job:", hit[0] if hit else "no cache note")
+assert hit and r["documentId"]=="smoke-repeat"'
+  keys=$("${COMPOSE[@]}" exec -T redis redis-cli --scan --pattern 'qaechi:cache:*' | wc -l)
+  echo "cache entries in Redis = $keys"; [ "$keys" -ge 1 ]
+  for _ in $(seq 1 12); do
+    hits=$(vm 'sum(qaechi_cache_lookups_total{outcome="hit"})' | python3 -c 'import sys,json;r=json.load(sys.stdin)["data"]["result"];print(int(float(r[0]["value"][1])) if r else 0)')
+    [ "$hits" -ge 1 ] && break
+    sleep 5
+  done
+  echo "cache hits in VictoriaMetrics = $hits"; [ "$hits" -ge 1 ]
 fi
 
 echo "== Grafana"

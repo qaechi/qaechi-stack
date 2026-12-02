@@ -43,7 +43,7 @@ jobs:
       # Published as the job summary: documents per minute and p95 on a GitHub-hosted runner.
       - name: Load test
         env:
-          LOADTEST_LABEL: "GitHub-hosted runner, 4 vCPU, 2 workers x 2 processes"
+          LOADTEST_LABEL: "GitHub-hosted runner, 4 vCPU, 2 workers x 2 processes, result cache on"
         run: python3 scripts/loadtest.py --jobs 300 --concurrency 24 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Logs
         if: failure()
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, grafana, sink, kafka, postgres, VICTORIAMETRICS_IMAGE, TEMPO_IMAGE]
+        image: [parser, grafana, sink, kafka, postgres, redis, victoriametrics, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -a; . ./versions.env; set +a
           case "$MATRIX_IMAGE" in
-            parser|grafana|sink|kafka|postgres)
+            parser|grafana|sink|kafka|postgres|redis|victoriametrics)
               # Images this repository builds: scan exactly what the stack runs.
               printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
               docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml build "$MATRIX_IMAGE"

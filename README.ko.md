@@ -8,7 +8,7 @@
 | 스택 | 대상 | 상태 |
 |---|---|---|
 | **Lite** | 파서 서비스 1개 + 전체 관측성. PoC, 작은 팀, 하루 수천 건 이하 | **사용 가능** |
-| **Scale** | Kafka, 파서 worker 여러 개, PostgreSQL. 상시 대용량 | **사용 가능** |
+| **Scale** | Kafka, 파서 worker 여러 개, PostgreSQL, Redis. 상시 대용량 | **사용 가능** |
 | **Batch** | 매니페스트 분할, 진행률 집계, Parquet, pgvector 출력 | 예정 |
 
 ## Lite 스택
@@ -38,12 +38,17 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **qaechi: parser o
 [샘플](https://github.com/qaechi/qaechi-examples/blob/main/README.ko.md)과 같습니다. 외부에는 loopback으로만
 열리고, VictoriaMetrics와 Tempo는 내부망에만 있습니다.
 
+Lite는 Redis 없이 동작합니다. 모델 호출을 제공자 한도 안에 두려면 `.env`에 `QAECHI_LLM_RPM`,
+`QAECHI_LLM_TPM`을 설정하세요. 파서 프로세스 하나가 직접 한도를 지킵니다. `QAECHI_CACHE=on`이면 같은
+파일과 요청의 결과를 그 프로세스 메모리에서 재사용합니다.
+
 ## Scale 스택
 
 ```text
 내 앱 ──HTTP──▶ parser API ──작업──▶ Kafka (qaechi.parse.jobs, 파티션 12)
                     │                    │
                     │         worker x N 프로세스 ──▶ PostgreSQL (작업, 결과)
+                    │                    ├──캐시, 호출 한도──▶ Redis (API와 공유)
                     │                    └──결과 이벤트──▶ qaechi.parse.results ──▶ qaechi-sink
                     └──GET /jobs, /results──▶ PostgreSQL       내 테이블 (PostgreSQL, Supabase, ◀──┘
                                                                MySQL, MongoDB, webhook)
@@ -53,7 +58,7 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **qaechi: parser o
 ```bash
 cp .env.example .env        # POSTGRES_PASSWORD도 설정
 docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
-scripts/smoke.sh scale      # 작업이 Kafka를 거쳐 worker로 가는지, PostgreSQL과 큐 지표까지 확인
+scripts/smoke.sh scale      # 작업이 Kafka를 거쳐 worker로 가는지, PostgreSQL, 큐 지표, 캐시 적중까지 확인
 ```
 
 API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS`(컨테이너 수, 기본 2) 곱하기
@@ -61,6 +66,19 @@ API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS
 상한입니다. 재전달은 건너뛰고, 읽을 수 없는 메시지는 `qaechi.parse.jobs.dlq`로 보내며, 대시보드의
 **Queue** 영역에서 둘 다 볼 수 있습니다. 동작 방식:
 [큐 모드](https://qaechi.github.io/qaechi-parser/latest/ko/queue-mode/).
+
+API와 모든 worker는 **Redis** 하나를 함께 씁니다.
+
+- **결과 캐시**(이 스택에서는 기본으로 켜짐, `QAECHI_CACHE`): 같은 요청으로 이미 처리한 파일은 어느
+  프로세스가 작업을 받든 다시 추출하지 않고 저장된 결과를 돌려줍니다. 항목은
+  `QAECHI_CACHE_TTL_SECONDS`(기본 하루) 뒤 만료되고, `REDIS_MAXMEMORY`(기본 256MB)를 넘으면 가장 오래
+  쓰지 않은 항목부터 지웁니다.
+- **모델 호출 한도**(`QAECHI_LLM_RPM`, `QAECHI_LLM_TPM`, 기본 꺼짐): 한도가 모든 프로세스 합계에
+  적용되므로 worker 수로 나누지 말고 제공자 한도보다 조금 낮게 설정하세요.
+
+Redis는 디스크에 아무것도 남기지 않으므로 재시작하면 캐시가 비어 있습니다. `GET /health`의 `cache`,
+`llm_rate_limit`에서 상태를 볼 수 있습니다. 자세한 내용:
+[캐시와 호출 한도](https://qaechi.github.io/qaechi-parser/latest/ko/caching-and-rate-limits/).
 
 **[qaechi-sink](https://github.com/qaechi/qaechi-sink/blob/main/README.ko.md)**가 끝난 작업마다 값과
 페이지, 인용을 같은 PostgreSQL의 `qaechi_extractions`, `qaechi_extraction_values`에 씁니다. 내 DB로
@@ -75,10 +93,12 @@ python3 scripts/loadtest.py --jobs 300 --concurrency 24
 
 분당 문서 수와 제출부터 완료까지의 p50, p95, p99를 보여 줍니다. CI가 Scale 스택이 바뀔 때마다 실행해
 run 요약에 표를 올립니다. 기본 문서는 파서 경로(LLM 없음)를 타므로 플랫폼 자체(API, Kafka, worker,
-DB)의 성능을 잽니다.
+DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후는 모두 Redis에서 응답하므로, 매 작업의
+추출까지 재려면 `.env`에 `QAECHI_CACHE=off`를 설정하세요.
 
-이 스택은 한 서버용으로 Kafka 노드 1개와 PostgreSQL 1개를 띄웁니다. 운영 환경에서는 3노드 Kafka 클러스터나
-Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환경 변수로 연결하세요.
+이 스택은 한 서버용으로 Kafka 노드 1개, PostgreSQL 1개, Redis 1개를 띄웁니다. 운영 환경에서는 3노드 Kafka
+클러스터나 Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL, Amazon ElastiCache 같은 Redis 호환 관리형
+서비스를 쓰고 같은 환경 변수(`QAECHI_REDIS_URL`, TLS는 `rediss://`)로 연결하세요.
 
 ## 버전과 보안
 
@@ -89,7 +109,7 @@ Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres` extras) | 2.2.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.4.1 |
 | qaechi-sink (PyPI, Scale 스택) | 1.0.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -97,6 +117,7 @@ Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL을 쓰고 같은 환
 | Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
 | Apache Kafka (KRaft, Scale 스택) | 4.4.0, Alpine 업데이트와 수정판 lz4-java 1.11.4, snappy-java 1.1.10.9로 다시 빌드 |
 | PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24), Alpine 업데이트로 다시 빌드, gosu 없이 `postgres` 사용자로 실행 |
+| Redis (Scale 스택) | 8.12.0 (Alpine 3.23), Alpine 업데이트로 다시 빌드, `redis` 사용자로 실행, 내부망 전용 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -113,7 +134,7 @@ stacks/scale/                Scale 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
-images/kafka/, images/postgres/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
+images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결

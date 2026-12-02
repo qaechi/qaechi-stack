@@ -23,6 +23,12 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
+      # No Redis here: the cache (when on) lives in this process's memory and the model rate
+      # limit is enforced by this process alone. 0 = no limit.
+      QAECHI_CACHE: ${QAECHI_CACHE:-off}
+      QAECHI_CACHE_TTL_SECONDS: ${QAECHI_CACHE_TTL_SECONDS:-86400}
+      QAECHI_LLM_RPM: ${QAECHI_LLM_RPM:-0}
+      QAECHI_LLM_TPM: ${QAECHI_LLM_TPM:-0}
       OTEL_SERVICE_NAME: qaechi-parser
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
@@ -39,7 +45,12 @@ services:
     restart: unless-stopped
 
   victoriametrics:
-    image: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    build:
+      context: ../../images/victoriametrics
+      args:
+        VICTORIAMETRICS_IMAGE: ${VICTORIAMETRICS_IMAGE:?set in versions.env}
+    image: qaechi/victoriametrics:local
+    pull_policy: build
     command:
       - -retentionPeriod=30d
       - -opentelemetry.usePrometheusNaming

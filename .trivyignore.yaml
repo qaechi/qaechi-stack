@@ -42,3 +42,14 @@ vulnerabilities:
     statement: >-
       Same pseudo-version match as CVE-2026-21728 (fixed upstream in 2.10.3); the Tempo server here
       is 3.1.1.
+
+  # Grafana 13.3.2 server binary. Reviewed 2026-12-03: no Grafana release ships the fix yet
+  # (13.3.2, 13.2.7, 13.1.11, 13.0.14 and 12.4.16 all pin openfga v1.18.3; only main has 1.23.0).
+  - id: CVE-2026-137181
+    paths: ["usr/share/grafana/bin/grafana"]
+    expired_at: 2026-12-31
+    statement: >-
+      github.com/openfga/openfga v1.18.3, unauthorized access via request evaluation timeouts and
+      query caching (fixed in 1.23.0). Grafana uses OpenFGA only for the experimental "zanzana"
+      authorization engine, which is off by default and not enabled in this stack (no
+      GF_FEATURE_TOGGLES); Grafana is published on loopback.
