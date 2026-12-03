@@ -20,6 +20,15 @@ vulnerabilities:
     statement: >-
       golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). Tempo does not parse untrusted
       HTML; internal network only.
+  # Reviewed 2026-12-03: advisory published 2026-12-02; no Tempo release ships collector 1.71.0
+  # yet (3.1.1, 3.0.5 and 2.10.10 are the latest).
+  - id: GHSA-vf52-ppm4-c35w
+    paths: ["tempo"]
+    expired_at: 2026-12-31
+    statement: >-
+      OpenTelemetry Collector configgrpc/confighttp v0.153.0, pre-authentication memory exhaustion
+      via the zstd decoder (fixed in 1.71.0). Tempo here enables only the OTLP HTTP receiver, has
+      no published ports and accepts traces only from the stack's own services.
 
   # Grafana 13.3.2: the bundled Tempo data source plugin (the only Go plugin kept besides
   # Prometheus, which has no findings). Other bundled plugins are removed in images/grafana.
