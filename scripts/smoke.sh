@@ -2,8 +2,9 @@
 # End-to-end check of a running stack: parse documents, then confirm that metrics reached
 # VictoriaMetrics, traces reached Tempo and Grafana serves the dashboard.
 #   scripts/smoke.sh           Lite stack
-#   scripts/smoke.sh scale     Scale stack: jobs go through Kafka to the workers, and a repeated
-#                              job is served from the shared Redis cache
+#   scripts/smoke.sh scale     Scale stack: jobs go through Kafka to the workers, a repeated job
+#                              is served from the shared Redis cache, and a qaechi-batch run over
+#                              manifests/smoke.jsonl finishes with its report
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STACK=${1:-lite}
@@ -94,6 +95,44 @@ assert hit and r["documentId"]=="smoke-repeat"'
     sleep 5
   done
   echo "cache hits in VictoriaMetrics = $hits"; [ "$hits" -ge 1 ]
+
+  echo "== batch: a run over manifests/smoke.jsonl (5 ledgers, 1 missing file)"
+  B=http://127.0.0.1:3200
+  bapi() { curl -fsS "$B$1" -H "X-Internal-Token: $TOKEN" "${@:2}"; }
+  curl -fsS "$B/health" | python3 -c 'import sys,json;h=json.load(sys.stdin);print("batch health:",h["status"]);assert h["status"]=="ok"'
+  # The same runId again returns the existing run, so the smoke test can run twice on one stack.
+  bapi /runs -X POST -H "Content-Type: application/json" -d '{"manifest":"/manifests/smoke.jsonl","runId":"smoke-batch",
+       "spec":{"defaults":{"docType":"ledger","lines":true},"failThreshold":0.2}}' > /dev/null
+  for _ in $(seq 1 90); do
+    run=$(bapi /runs/smoke-batch)
+    st=$(echo "$run" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')
+    case "$st" in succeeded|completed_with_failures|cancelled|failed) break ;; esac
+    sleep 2
+  done
+  echo "$run" | python3 -c '
+import sys,json
+r=json.load(sys.stdin)
+print("run smoke-batch:", r["status"], r["counts"])
+assert r["status"]=="succeeded" and r["counts"]=={"succeeded":5,"failed":1}, r'
+  bapi "/runs/smoke-batch/items?status=failed" | python3 -c '
+import sys,json
+i=json.load(sys.stdin)
+print("failed:", [(x["documentId"], x["errorCode"]) for x in i])
+assert [x["documentId"] for x in i]==["batch-smoke-missing"] and i[0]["errorCode"]=="source_not_found"'
+  for _ in $(seq 1 15); do  # the report loop writes finished runs every 15 s
+    rep=$(bapi /runs/smoke-batch | python3 -c 'import sys,json;print(json.load(sys.stdin).get("reportUri") or "")')
+    [ -n "$rep" ] && break
+    sleep 2
+  done
+  echo "report: $rep"; [ -n "$rep" ]
+  "${COMPOSE[@]}" exec -T batch ls /home/qaechi/reports/smoke-batch | sort | tr '\n' ' '; echo
+  [ "$("${COMPOSE[@]}" exec -T batch ls /home/qaechi/reports/smoke-batch | wc -l)" -eq 3 ]
+  for _ in $(seq 1 12); do
+    fin=$(vm 'sum(qaechi_batch_runs_finished_total)' | python3 -c 'import sys,json;r=json.load(sys.stdin)["data"]["result"];print(int(float(r[0]["value"][1])) if r else 0)')
+    [ "$fin" -ge 1 ] && break
+    sleep 5
+  done
+  echo "batch runs finished in VictoriaMetrics = $fin"; [ "$fin" -ge 1 ]
 fi
 
 echo "== Grafana"

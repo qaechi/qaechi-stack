@@ -1,0 +1,6 @@
+{"documentId": "batch-smoke-1", "source": "ledger.csv"}
+{"documentId": "batch-smoke-2", "source": "ledger.csv"}
+{"documentId": "batch-smoke-3", "source": "ledger.csv"}
+{"documentId": "batch-smoke-4", "source": "ledger.csv"}
+{"documentId": "batch-smoke-5", "source": "ledger.csv"}
+{"documentId": "batch-smoke-missing", "source": "not-there.csv"}
