@@ -113,8 +113,8 @@ CVEs.
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.4.1 |
-| qaechi-sink (PyPI, Scale stack) | 1.0.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
+| qaechi-sink (PyPI, Scale stack) | 1.2.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
