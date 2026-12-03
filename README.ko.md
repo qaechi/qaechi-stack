@@ -9,7 +9,7 @@
 |---|---|---|
 | **Lite** | 파서 서비스 1개 + 전체 관측성. PoC, 작은 팀, 하루 수천 건 이하 | **사용 가능** |
 | **Scale** | Kafka, 파서 worker 여러 개, PostgreSQL, Redis. 상시 대용량 | **사용 가능** |
-| **Batch** | 매니페스트 분할, 진행률 집계, Parquet, pgvector 출력 | 예정 |
+| **Batch** | Scale 스택의 qaechi-batch. 수천 개 파일을 실행 단위로 처리하고 재시도, 진행률, 실행별 리포트 제공 | **사용 가능**(Scale에 포함) |
 
 ## Lite 스택
 
@@ -52,13 +52,14 @@ Lite는 Redis 없이 동작합니다. 모델 호출을 제공자 한도 안에 �
                     │                    └──결과 이벤트──▶ qaechi.parse.results ──▶ qaechi-sink
                     └──GET /jobs, /results──▶ PostgreSQL       내 테이블 (PostgreSQL, Supabase, ◀──┘
                                                                MySQL, MongoDB, webhook)
+manifest ──▶ qaechi-batch ──작업──▶ 같은 토픽, 결과 ──▶ PostgreSQL의 실행 기록 ──▶ 실행별 리포트
 모든 프로세스의 지표와 trace ──▶ VictoriaMetrics, Tempo ──▶ Grafana
 ```
 
 ```bash
 cp .env.example .env        # POSTGRES_PASSWORD도 설정
 docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
-scripts/smoke.sh scale      # 작업이 Kafka를 거쳐 worker로 가는지, PostgreSQL, 큐 지표, 캐시 적중까지 확인
+scripts/smoke.sh scale      # 작업이 Kafka를 거쳐 worker로 가는지, PostgreSQL, 큐 지표, 캐시 적중, 배치 실행까지 확인
 ```
 
 API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS`(컨테이너 수, 기본 2) 곱하기
@@ -84,6 +85,26 @@ Redis는 디스크에 아무것도 남기지 않으므로 재시작하면 캐시
 페이지, 인용을 같은 PostgreSQL의 `qaechi_extractions`, `qaechi_extraction_values`에 씁니다. 내 DB로
 적재하려면 `.env`의 `QAECHI_SINK_TARGET`을 `postgresql://`(Supabase 포함), `mysql://`, `mongodb://`,
 또는 `https://` webhook 주소로 바꾸세요.
+
+### 배치 실행
+
+**[qaechi-batch](https://github.com/qaechi/qaechi-batch)**(포트 3200)는 문서 보관소 전체를 하나의
+실행으로 처리합니다. manifest를 받아 문서마다 같은 Kafka 토픽에 작업을 보내고, 결과를 추적하며,
+오류 코드에 따라 재시도하고, 타임아웃, 일시정지, 취소를 지원하며, 실행마다 리포트(JSON, CSV, HTML)를
+`batch-reports` 볼륨에 남깁니다. manifest는 `manifests/`(컨테이너의 `/manifests`)에, 원본 문서는
+`documents/`에 둡니다.
+
+```bash
+export QAECHI_BATCH_URL=http://127.0.0.1:3200 QAECHI_INTERNAL_TOKEN=...   # .env의 값
+pip install qaechi-batch
+qaechi-batch submit /manifests/smoke.jsonl --spec spec.yaml --run-id archive-1 --wait
+qaechi-batch report archive-1
+```
+
+결과는 다른 작업처럼 qaechi-sink를 거쳐 내 테이블에도 적재됩니다. 배치 실행은 API 요청과 같은 worker를 씁니다. `QAECHI_BATCH_MAX_IN_FLIGHT`(기본 1000)가 토픽에 동시에
+올라가는 배치 작업 수를 제한하므로, 큰 실행이 API 요청을 밀어내지 않습니다. 대시보드의
+**Batch runs** 구역에서 진행 중인 실행, 대기 중인 문서, 결과를 봅니다. 리포트를 S3에 쓰려면
+`QAECHI_BATCH_REPORT_URI=s3://bucket/prefix`를 설정하세요.
 
 ### 부하 테스트
 
@@ -111,6 +132,7 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
 | qaechi-sink (PyPI, Scale 스택) | 1.2.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel` extra, Scale 스택) | 0.2.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
@@ -134,6 +156,8 @@ stacks/scale/                Scale 스택 docker compose
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
+images/batch/                PyPI에서 설치하는 qaechi-batch 이미지
+manifests/                   배치 manifest 예시. batch 서비스에 마운트
 images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)

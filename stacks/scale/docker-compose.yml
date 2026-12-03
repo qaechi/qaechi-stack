@@ -1,12 +1,14 @@
 # Qaechi Scale stack: the API publishes jobs to Kafka, a pool of workers parses them, PostgreSQL
 # holds jobs and results, Redis holds the shared result cache and model rate limit, and the same
-# metrics, traces and Grafana dashboard as the Lite stack.
+# metrics, traces and Grafana dashboard as the Lite stack. qaechi-batch runs whole archives as
+# runs through the same job topic, with retries, timeouts and a report per run.
 #
 #   cp .env.example .env            # set QAECHI_INTERNAL_TOKEN, GRAFANA_ADMIN_PASSWORD, POSTGRES_PASSWORD
 #   docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
 #
 # Parallel jobs = QAECHI_WORKER_REPLICAS x QAECHI_WORKER_PROCESSES (at most the 12 job partitions).
-# Published on loopback only: parser API http://127.0.0.1:3100, Grafana http://127.0.0.1:3000.
+# Published on loopback only: parser API http://127.0.0.1:3100, batch API http://127.0.0.1:3200,
+# Grafana http://127.0.0.1:3000.
 # Kafka, PostgreSQL, Redis, VictoriaMetrics and Tempo stay on the internal network.
 name: qaechi-scale
 
@@ -217,6 +219,43 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Runs over whole archives: a manifest in (manifests/ is mounted at /manifests), one parser job
+  # per document on qaechi.parse.jobs, results read back from qaechi.parse.results. Runs and
+  # items are tables qaechi_batch_* in the same PostgreSQL; reports go to the batch-reports volume.
+  batch:
+    build:
+      context: ../../images/batch
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_BATCH_VERSION: ${QAECHI_BATCH_VERSION:?set in versions.env}
+    image: qaechi/batch:${QAECHI_BATCH_VERSION}
+    pull_policy: build
+    environment:
+      QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+      QAECHI_BATCH_DATABASE_URL: postgresql://qaechi:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/qaechi
+      QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # The workers read sources under /data: absolute paths there are made relative to it.
+      QAECHI_BATCH_SOURCE_ROOT: /data
+      QAECHI_BATCH_MAX_IN_FLIGHT: ${QAECHI_BATCH_MAX_IN_FLIGHT:-1000}
+      QAECHI_BATCH_REPORT_URI: ${QAECHI_BATCH_REPORT_URI:-/home/qaechi/reports}
+      OTEL_SERVICE_NAME: qaechi-batch
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    volumes:
+      - ../../manifests:/manifests:ro
+      - ../../documents:/data:ro
+      - batch-reports:/home/qaechi/reports
+    ports:
+      - "127.0.0.1:3200:3200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      victoriametrics:
+        condition: service_healthy
+    restart: unless-stopped
+
   victoriametrics:
     build:
       context: ../../images/victoriametrics
@@ -277,6 +316,7 @@ services:
 volumes:
   kafka-data:
   pg-data:
+  batch-reports:
   vm-data:
   tempo-data:
   grafana-data:

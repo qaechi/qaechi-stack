@@ -9,7 +9,7 @@ metrics, traces and Grafana dashboards, wired together. Pick the stack that fits
 |---|---|---|
 | **Lite** | One parser service with full observability. PoC, small teams, up to a few thousand documents a day | **Available** |
 | **Scale** | Kafka, a pool of parser workers, PostgreSQL and Redis. Continuous high volume | **Available** |
-| **Batch** | A batch coordinator that splits manifests, tracks progress and writes Parquet and pgvector | Planned |
+| **Batch** | qaechi-batch on the Scale stack: archives of thousands of files as runs, with retries, progress and a report per run | **Available** (in Scale) |
 
 ## Lite stack
 
@@ -52,13 +52,14 @@ your app ──HTTP──▶ parser API ──job──▶ Kafka (qaechi.parse.j
                        │                    └──result event──▶ qaechi.parse.results ──▶ qaechi-sink
                        └──GET /jobs, /results──▶ PostgreSQL          your tables (PostgreSQL, Supabase, ◀──┘
                                                                      MySQL, MongoDB or a webhook)
+manifest ──▶ qaechi-batch ──jobs──▶ the same topic; results ──▶ runs in PostgreSQL ──▶ report per run
 metrics and traces from every process ──▶ VictoriaMetrics, Tempo ──▶ Grafana
 ```
 
 ```bash
 cp .env.example .env        # also set POSTGRES_PASSWORD
 docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
-scripts/smoke.sh scale      # jobs go through Kafka to the workers; checks PostgreSQL, the queue metrics and a cache hit
+scripts/smoke.sh scale      # jobs go through Kafka to the workers; checks PostgreSQL, the queue metrics, a cache hit and a batch run
 ```
 
 The API is the same as in Lite. Parallel jobs are `QAECHI_WORKER_REPLICAS` (containers, default 2)
@@ -85,6 +86,27 @@ and `llm_rate_limit`. Details:
 and its page and quote, to `qaechi_extractions` and `qaechi_extraction_values` in the same
 PostgreSQL. To load into your own database instead, set `QAECHI_SINK_TARGET` in `.env` to a
 `postgresql://` (Supabase too), `mysql://`, `mongodb://` or `https://` webhook URL.
+
+### Batch runs
+
+**[qaechi-batch](https://github.com/qaechi/qaechi-batch)** (port 3200) runs a whole archive as one
+run: a manifest in, one job per document on the same Kafka topic, results tracked back, retries
+by error code, timeouts, pause and cancel, and a report per run (JSON, CSV, HTML) in the
+`batch-reports` volume. Put manifests in `manifests/` (mounted at `/manifests`) and sources in
+`documents/`:
+
+```bash
+export QAECHI_BATCH_URL=http://127.0.0.1:3200 QAECHI_INTERNAL_TOKEN=...   # from .env
+pip install qaechi-batch
+qaechi-batch submit /manifests/smoke.jsonl --spec spec.yaml --run-id archive-1 --wait
+qaechi-batch report archive-1
+```
+
+Results also land in your tables through qaechi-sink, like any other job. Runs share the
+workers with live API traffic; `QAECHI_BATCH_MAX_IN_FLIGHT` (default 1000) caps
+how many batch jobs are on the topic at once, so a large run does not crowd out the API. The
+dashboard's **Batch runs** section shows runs in progress, waiting documents and results.
+Set `QAECHI_BATCH_REPORT_URI=s3://bucket/prefix` to write reports to S3 instead.
 
 ### Load test
 
@@ -115,6 +137,7 @@ CVEs.
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
 | qaechi-sink (PyPI, Scale stack) | 1.2.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel` extras, Scale stack) | 0.2.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
@@ -139,6 +162,8 @@ stacks/scale/                docker compose for the Scale stack
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 images/sink/                 qaechi-sink image built from PyPI
+images/batch/                qaechi-batch image built from PyPI
+manifests/                   sample batch manifests, mounted into the batch service
 images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
