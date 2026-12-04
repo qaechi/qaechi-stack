@@ -34,9 +34,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # With the lake profile: SeaweedFS and the Parquet sink are tested on every change too.
       - name: Start the Scale stack
         run: |
           printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\nPOSTGRES_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" "$RANDOM$RANDOM" > .env
+          printf 'COMPOSE_PROFILES=lake\nS3_ACCESS_KEY=ci\nS3_SECRET_KEY=ci-%s\nQAECHI_SINK_PARQUET_BATCH_SECONDS=5\n' "$RANDOM$RANDOM" >> .env
           docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
       - name: Smoke test
         run: scripts/smoke.sh scale
@@ -55,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [parser, grafana, sink, batch, kafka, postgres, redis, victoriametrics, TEMPO_IMAGE]
+        image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
@@ -63,7 +65,7 @@ jobs:
         run: |
           set -a; . ./versions.env; set +a
           case "$MATRIX_IMAGE" in
-            parser|grafana|sink|batch|kafka|postgres|redis|victoriametrics)
+            parser|grafana|sink|batch|kafka|postgres|redis|seaweedfs|victoriametrics)
               # Images this repository builds: scan exactly what the stack runs.
               printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
               docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml build "$MATRIX_IMAGE"
@@ -73,6 +75,8 @@ jobs:
           esac
         env:
           MATRIX_IMAGE: ${{ matrix.image }}
+          # Services behind a profile (seaweedfs) are built and listed only when it is on.
+          COMPOSE_PROFILES: lake,vectors
       # Pinned by commit SHA (v0.36.0). Fails on HIGH/CRITICAL findings that have a fix.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:

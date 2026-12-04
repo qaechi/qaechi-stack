@@ -84,7 +84,27 @@ Redis는 디스크에 아무것도 남기지 않으므로 재시작하면 캐시
 **[qaechi-sink](https://github.com/qaechi/qaechi-sink/blob/main/README.ko.md)**가 끝난 작업마다 값과
 페이지, 인용을 같은 PostgreSQL의 `qaechi_extractions`, `qaechi_extraction_values`에 씁니다. 내 DB로
 적재하려면 `.env`의 `QAECHI_SINK_TARGET`을 `postgresql://`(Supabase 포함), `mysql://`, `mongodb://`,
-또는 `https://` webhook 주소로 바꾸세요.
+또는 `https://` webhook 주소로 바꾸세요. sink 지표(`qaechi_sink_*`: 적재, DLQ, 재시도)도 다른 지표와 함께
+VictoriaMetrics로 갑니다.
+
+PostgreSQL 이미지에는 [pgvector](https://github.com/pgvector/pgvector)가 들어 있습니다. `--profile vectors`로
+시작하면 `sink-vectors`가 추가되어, 검증된 값마다 임베딩을 하나씩 `qaechi_evidence_vectors`에 씁니다.
+그러면 어시스턴트가 의미로 검색하면서도 페이지와 인용문을 근거로 댈 수 있습니다. OpenAI 호환 임베딩 API라면
+무엇이든 되며, `.env`에 `QAECHI_SINK_EMBEDDING_URL`, `_MODEL`, `_DIM`, `_API_KEY`를 설정합니다(키를 비우면
+`OPENAI_API_KEY`). 자세한 내용:
+[qaechi-sink 근거 벡터](https://github.com/qaechi/qaechi-sink/blob/main/README.ko.md#근거-벡터-pgvector).
+
+`--profile lake`(또는 `.env`의 `COMPOSE_PROFILES=lake`)로 시작하면 같은 호스트에 객체 저장소가 추가됩니다.
+[SeaweedFS](https://github.com/seaweedfs/seaweedfs)(Apache-2.0)가 `http://127.0.0.1:8333`에서 S3 API를 열고
+`qaechi-docs`, `qaechi-lake` 버킷을 만들며, `sink-parquet`가 모든 결과를 `s3://qaechi-lake/sink/` 아래
+Parquet으로 써서 DuckDB, Athena, Spark에서 읽을 수 있습니다. 먼저 `.env`에 `S3_ACCESS_KEY`,
+`S3_SECRET_KEY`를 설정하세요. 없으면 SeaweedFS가 시작하지 않습니다. 디스크 하나에 프로세스 하나로 도는
+구성이므로, 더 큰 규모는 `QAECHI_S3_ENDPOINT_URL`을 AWS S3, Cloudflare R2, SeaweedFS 클러스터로 바꾸세요.
+(MinIO는 2026년에 저장소가 보관 처리되어 쓰지 않습니다.)
+
+```bash
+aws s3 ls s3://qaechi-lake/sink/ --recursive --endpoint-url http://127.0.0.1:8333
+```
 
 ### 배치 실행
 
@@ -131,7 +151,7 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 | 구성 요소 | 버전 |
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
-| qaechi-sink (PyPI, Scale 스택) | 1.2.0 |
+| qaechi-sink (PyPI, Scale 스택) | 1.3.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel` extra, Scale 스택) | 0.2.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -139,6 +159,8 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 | Grafana | 13.3.2, 쓰지 않는 번들 데이터 소스 플러그인을 지워 다시 빌드 |
 | Apache Kafka (KRaft, Scale 스택) | 4.4.0, Alpine 업데이트와 수정판 lz4-java 1.11.4, snappy-java 1.1.10.9로 다시 빌드 |
 | PostgreSQL (Scale 스택) | 19.0 (Alpine 3.24), Alpine 업데이트로 다시 빌드, gosu 없이 `postgres` 사용자로 실행 |
+| pgvector (PostgreSQL 이미지 안) | 0.8.7. 릴리스 소스를 SHA-256으로 확인해 빌드 |
+| SeaweedFS (Scale 스택, `lake` 프로필) | 4.56 (Alpine), Alpine 업데이트로 다시 빌드, S3 API는 loopback만 |
 | Redis (Scale 스택) | 8.12.0 (Alpine 3.23), Alpine 업데이트로 다시 빌드, `redis` 사용자로 실행, 내부망 전용 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
@@ -159,6 +181,8 @@ images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
 images/batch/                PyPI에서 설치하는 qaechi-batch 이미지
 manifests/                   배치 manifest 예시. batch 서비스에 마운트
 images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
+                             (images/postgres/는 pgvector도 추가)
+images/seaweedfs/            lake 프로필의 SeaweedFS 객체 저장소
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결

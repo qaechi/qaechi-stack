@@ -85,7 +85,27 @@ and `llm_rate_limit`. Details:
 **[qaechi-sink](https://github.com/qaechi/qaechi-sink)** writes every finished job, with each value
 and its page and quote, to `qaechi_extractions` and `qaechi_extraction_values` in the same
 PostgreSQL. To load into your own database instead, set `QAECHI_SINK_TARGET` in `.env` to a
-`postgresql://` (Supabase too), `mysql://`, `mongodb://` or `https://` webhook URL.
+`postgresql://` (Supabase too), `mysql://`, `mongodb://` or `https://` webhook URL. Its metrics
+(`qaechi_sink_*`: written, DLQ, retries) go to VictoriaMetrics with the others.
+
+The PostgreSQL image includes [pgvector](https://github.com/pgvector/pgvector). Start the stack
+with `--profile vectors` to add `sink-vectors`, which also writes one embedding per verified value
+to `qaechi_evidence_vectors`, so an assistant can search by meaning and still cite the page and
+quote. Set `QAECHI_SINK_EMBEDDING_URL`, `_MODEL`, `_DIM` and `_API_KEY` in `.env` for any
+OpenAI-compatible embeddings API (the key defaults to `OPENAI_API_KEY`). Details:
+[qaechi-sink evidence vectors](https://github.com/qaechi/qaechi-sink#evidence-vectors-pgvector).
+
+Start it with `--profile lake` (or `COMPOSE_PROFILES=lake` in `.env`) for an object store on the
+same host: [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (Apache-2.0) with the S3 API on
+`http://127.0.0.1:8333` and the buckets `qaechi-docs` and `qaechi-lake`, plus `sink-parquet`, which
+writes every result as Parquet under `s3://qaechi-lake/sink/` for DuckDB, Athena or Spark. Set
+`S3_ACCESS_KEY` and `S3_SECRET_KEY` in `.env` first; SeaweedFS refuses to start without them.
+It runs as one process on one disk: for more, point `QAECHI_S3_ENDPOINT_URL` at AWS S3,
+Cloudflare R2 or a SeaweedFS cluster. (MinIO is not used: its repository was archived in 2026.)
+
+```bash
+aws s3 ls s3://qaechi-lake/sink/ --recursive --endpoint-url http://127.0.0.1:8333
+```
 
 ### Batch runs
 
@@ -136,7 +156,7 @@ CVEs.
 | Component | Version |
 |---|---|
 | qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
-| qaechi-sink (PyPI, Scale stack) | 1.2.0 |
+| qaechi-sink (PyPI, Scale stack) | 1.3.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel` extras, Scale stack) | 0.2.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -144,6 +164,8 @@ CVEs.
 | Grafana | 13.3.2, rebuilt without the bundled data source plugins the stack never uses |
 | Apache Kafka (KRaft, Scale stack) | 4.4.0, rebuilt with Alpine updates and patched lz4-java 1.11.4 and snappy-java 1.1.10.9 |
 | PostgreSQL (Scale stack) | 19.0 (Alpine 3.24), rebuilt with Alpine updates, runs as `postgres` without gosu |
+| pgvector (in the PostgreSQL image) | 0.8.7, built from the release source checked by SHA-256 |
+| SeaweedFS (Scale stack, `lake` profile) | 4.56 (Alpine), rebuilt with Alpine updates, S3 API on loopback |
 | Redis (Scale stack) | 8.12.0 (Alpine 3.23), rebuilt with Alpine updates, runs as `redis`, internal network only |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
@@ -165,6 +187,8 @@ images/sink/                 qaechi-sink image built from PyPI
 images/batch/                qaechi-batch image built from PyPI
 manifests/                   sample batch manifests, mounted into the batch service
 images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
+                             (images/postgres/ also adds pgvector)
+images/seaweedfs/            SeaweedFS object store for the lake profile
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
