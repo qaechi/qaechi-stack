@@ -129,9 +129,24 @@ qaechi-batch report archive-1
 ```
 
 결과는 다른 작업처럼 qaechi-sink를 거쳐 내 테이블에도 적재됩니다. 배치 실행은 API 요청과 같은 worker를 씁니다. `QAECHI_BATCH_MAX_IN_FLIGHT`(기본 1000)가 토픽에 동시에
-올라가는 배치 작업 수를 제한하므로, 큰 실행이 API 요청을 밀어내지 않습니다. 대시보드의
-**Batch runs** 구역에서 진행 중인 실행, 대기 중인 문서, 결과를 봅니다. 리포트를 S3에 쓰려면
-`QAECHI_BATCH_REPORT_URI=s3://bucket/prefix`를 설정하세요.
+올라가는 배치 작업 수를 제한하므로, 큰 실행이 API 요청을 밀어내지 않습니다. overview 대시보드의
+**Batch runs** 구역에서 합계를 봅니다. 리포트를 S3에 쓰려면 `QAECHI_BATCH_REPORT_URI=s3://bucket/prefix`를
+설정하세요.
+
+**qaechi: batch runs** 대시보드(overview에서 링크)에서 실행을 더 자세히 봅니다.
+
+| 구역 | 패널 |
+|---|---|
+| Runs | 진행 중인 실행, 대기 중이거나 처리 중인 문서, 끝난 실행과 실패가 있는 실행, 실행 p95 |
+| Flow | 분당 발행, 완료 문서, 열린 문서, 결과별 추이 |
+| Quality | 실패 비율, 재시도, 타임아웃, 근거 판정(grounded) |
+| Performance | parser 작업 소요 시간 p50, p95, worker 처리 메시지 |
+| Loading | 대상별 qaechi-sink 적재, sink DLQ, 재시도, Parquet flush 시간, 근거 벡터 |
+| Coordinator health | 리포트 기록과 실패, 백그라운드 루프 재시작 |
+
+지표에는 실행 ID가 없어서 대시보드는 모든 실행을 합쳐 보여 줍니다. 실행 하나는 `qaechi-batch status <runId>`,
+`qaechi-batch items <runId> --status failed`, 그 실행의 리포트로 봅니다. `scripts/smoke.sh scale`이
+대시보드의 모든 쿼리를 실행하고 주요 패널에 데이터가 있는지 확인합니다.
 
 ### 부하 테스트
 
@@ -149,6 +164,9 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 서비스를 쓰고 같은 환경 변수(`QAECHI_REDIS_URL`, TLS는 `rediss://`)로 연결하세요.
 
 ## 버전과 보안
+
+릴리스는 날짜로 태그를 붙입니다(CalVer `YYYY.MM.N`, 예: `2026.12.0`). 릴리스 하나는 함께 검증한 정확한 버전
+묶음이므로, 그 태그를 checkout하면 나중에도 같은 스택을 다시 띄울 수 있습니다.
 
 모든 구성 요소는 [`versions.env`](versions.env)에 정확한 버전으로 고정합니다. 갱신 시점의 최신 안정 버전을
 쓰고, OSV 취약점 DB로 확인합니다. CI는 변경마다 스택을 실제로 띄워 smoke 테스트를 돌리고,
