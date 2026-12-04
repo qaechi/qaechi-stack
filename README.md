@@ -198,8 +198,10 @@ Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/
 clears most findings at the source. Findings that no released upstream version has fixed yet are
 listed in [`.trivyignore.yaml`](.trivyignore.yaml), each scoped to one file, with a reason and an
 expiry date. When an entry expires the scan fails again, and entries are removed as soon as a fixed
-release is pinned. Current exceptions (reviewed 2026-11-30, expire 2026-12-31): Tempo 3.1.1
-(go-jose, x/net DoS) and Grafana's Tempo plugin (x/net DoS, two pseudo-version matches).
+release is pinned. Current exceptions (reviewed 2026-12-04, expire 2027-01-31): Tempo 3.1.1
+(go-jose, x/net and OpenTelemetry Collector DoS), Grafana's Tempo plugin (x/net DoS, two
+pseudo-version matches) and the Grafana binary (OpenFGA, used only by an authorization engine this
+stack does not turn on).
 
 ## Layout
 
