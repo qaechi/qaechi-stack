@@ -15,6 +15,15 @@
   },
   "graphTooltip": 1,
   "description": "Throughput, latency and evidence quality of qaechi-parser, and qaechi-batch runs on the Scale stack. Metrics via OTLP into VictoriaMetrics; traces in Tempo.",
+  "links": [
+    {
+      "title": "Batch runs",
+      "type": "link",
+      "url": "/d/qaechi-batch",
+      "icon": "dashboard",
+      "keepTime": true
+    }
+  ],
   "templating": {
     "list": [
       {
@@ -1207,7 +1216,8 @@
         "w": 24,
         "h": 1
       },
-      "panels": []
+      "panels": [],
+      "description": "Totals only. Per-run flow, quality and loading: the \"Qaechi: batch runs\" dashboard"
     },
     {
       "id": 27,

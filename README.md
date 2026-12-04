@@ -133,8 +133,23 @@ qaechi-batch report archive-1
 Results also land in your tables through qaechi-sink, like any other job. Runs share the
 workers with live API traffic; `QAECHI_BATCH_MAX_IN_FLIGHT` (default 1000) caps
 how many batch jobs are on the topic at once, so a large run does not crowd out the API. The
-dashboard's **Batch runs** section shows runs in progress, waiting documents and results.
-Set `QAECHI_BATCH_REPORT_URI=s3://bucket/prefix` to write reports to S3 instead.
+overview dashboard's **Batch runs** section shows the totals. Set
+`QAECHI_BATCH_REPORT_URI=s3://bucket/prefix` to write reports to S3 instead.
+
+The **qaechi: batch runs** dashboard (linked from the overview) follows runs in more detail:
+
+| Section | Panels |
+|---|---|
+| Runs | runs in progress, documents waiting and in flight, runs finished and with failures, run p95 |
+| Flow | documents published and finished per minute, open documents, results by outcome |
+| Quality | failed share, retries, timeouts, grounded results |
+| Performance | parser job duration p50 and p95, worker messages |
+| Loading | qaechi-sink events by target, sink DLQ, retries, Parquet flush time, evidence vectors |
+| Coordinator health | reports written or failed, background loop restarts |
+
+Metrics carry no run ID, so the dashboard shows all runs together; for one run use
+`qaechi-batch status <runId>`, `qaechi-batch items <runId> --status failed` and its report.
+`scripts/smoke.sh scale` runs every query of the dashboard and checks that the main panels have data.
 
 ### Load test
 
@@ -154,6 +169,9 @@ PostgreSQL and a managed Redis-compatible service such as Amazon ElastiCache; po
 them with the same variables (`QAECHI_REDIS_URL`, `rediss://` for TLS).
 
 ## Versions and security
+
+Releases are tagged by date (CalVer `YYYY.MM.N`, for example `2026.12.0`). Each release is one
+tested set of exact versions: check out its tag to get the same stack again later.
 
 Every component is pinned to an exact version in [`versions.env`](versions.env), the latest stable
 release when it was last updated, and checked against the OSV vulnerability database. CI builds and
