@@ -20,6 +20,13 @@ name: qaechi-scale
 x-parser-env: &parser-env
   QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
   QAECHI_SOURCE_DIR: /data
+  # Sources from S3 instead of documents/ (S3 wins when set), e.g. the lake profile's SeaweedFS:
+  # QAECHI_SOURCE_S3=s3://qaechi-docs and QAECHI_S3_ENDPOINT_URL=http://seaweedfs:8333 in .env.
+  QAECHI_SOURCE_S3: ${QAECHI_SOURCE_S3:-}
+  QAECHI_S3_ENDPOINT_URL: ${QAECHI_S3_ENDPOINT_URL:-}
+  AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+  AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
   QAECHI_DATABASE_URL: postgresql://qaechi:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/qaechi
   QAECHI_QUEUE: kafka
   QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -347,10 +354,16 @@ services:
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_BATCH_DATABASE_URL: postgresql://qaechi:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/qaechi
       QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      # The workers read sources under /data: absolute paths there are made relative to it.
-      QAECHI_BATCH_SOURCE_ROOT: /data
+      # The workers' source root: absolute sources under it are made relative to it. /data for
+      # documents/, or the same s3:// as QAECHI_SOURCE_S3 when sources come from S3.
+      QAECHI_BATCH_SOURCE_ROOT: ${QAECHI_BATCH_SOURCE_ROOT:-/data}
       QAECHI_BATCH_MAX_IN_FLIGHT: ${QAECHI_BATCH_MAX_IN_FLIGHT:-1000}
       QAECHI_BATCH_REPORT_URI: ${QAECHI_BATCH_REPORT_URI:-/home/qaechi/reports}
+      # Manifests and reports may be s3:// too (s3://qaechi-lake/reports with the lake profile).
+      QAECHI_S3_ENDPOINT_URL: ${QAECHI_S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
       OTEL_SERVICE_NAME: qaechi-batch
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_METRIC_EXPORT_INTERVAL: "10000"

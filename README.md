@@ -107,6 +107,14 @@ Cloudflare R2 or a SeaweedFS cluster. (MinIO is not used: its repository was arc
 aws s3 ls s3://qaechi-lake/sink/ --recursive --endpoint-url http://127.0.0.1:8333
 ```
 
+To read documents from the lake instead of `documents/`, and keep batch manifests and reports
+there too, add the S3 block from `.env.example` (`QAECHI_SOURCE_S3=s3://qaechi-docs`,
+`QAECHI_S3_ENDPOINT_URL=http://seaweedfs:8333`, `QAECHI_BATCH_SOURCE_ROOT`,
+`QAECHI_BATCH_REPORT_URI=s3://qaechi-lake/reports`). Sources are then keys in `qaechi-docs`.
+`scripts/batch-smoke.sh [documents]` checks that setup end to end: it uploads distinct ledgers and a
+manifest, runs them with `qaechi-batch submit --wait`, checks the report and the Parquet rows, and
+prints documents per minute. CI runs it with 200 documents on every change (job `batch`).
+
 ### Batch runs
 
 **[qaechi-batch](https://github.com/qaechi/qaechi-batch)** (port 3200) runs a whole archive as one
@@ -189,6 +197,7 @@ manifests/                   sample batch manifests, mounted into the batch serv
 images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
                              (images/postgres/ also adds pgvector)
 images/seaweedfs/            SeaweedFS object store for the lake profile
+scripts/batch-smoke.sh       a batch run over the lake: upload, run, report, Parquet, throughput
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
