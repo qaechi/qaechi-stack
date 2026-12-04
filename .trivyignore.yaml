@@ -4,27 +4,28 @@
 # exact file, with a reason and an expiry date. When an entry expires CI fails again and forces a
 # review. Remove the entry as soon as an upstream release ships the fix (bump versions.env).
 #
-# Reviewed 2026-11-30 against grafana/tempo 3.1.1 and grafana/grafana 13.3.2, both the latest
-# stable releases. Tempo is never published outside the compose network.
+# Reviewed 2026-12-04 against grafana/tempo 3.1.1 and grafana/grafana 13.3.2, still the latest
+# stable releases (no newer release or security image tag). Renewed for one month. Tempo is never
+# published outside the compose network.
 vulnerabilities:
-  # Tempo 3.1.1 binary
+  # Tempo 3.1.1 binary. Upstream: the release-v3.1 branch already has go-jose v4.1.6 and
+  # x/net v0.62.0, so the next 3.1.x release fixes both; main also has collector v1.71.0, and the
+  # backport to release-v3.1 is open (grafana/tempo#8561).
   - id: CVE-2026-116587
     paths: ["tempo"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       go-jose v4.1.4, DoS via crafted RSA parameters in JWKs (fixed in 4.1.6). Tempo here has no
       JWT or JWKS authentication configured and is reachable only from the internal network.
   - id: CVE-2026-78661
     paths: ["tempo"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). Tempo does not parse untrusted
       HTML; internal network only.
-  # Reviewed 2026-12-03: advisory published 2026-12-02; no Tempo release ships collector 1.71.0
-  # yet (3.1.1, 3.0.5 and 2.10.10 are the latest).
   - id: GHSA-vf52-ppm4-c35w
     paths: ["tempo"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       OpenTelemetry Collector configgrpc/confighttp v0.153.0, pre-authentication memory exhaustion
       via the zstd decoder (fixed in 1.71.0). Tempo here enables only the OTLP HTTP receiver, has
@@ -32,31 +33,34 @@ vulnerabilities:
 
   # Grafana 13.3.2: the bundled Tempo data source plugin (the only Go plugin kept besides
   # Prometheus, which has no findings). Other bundled plugins are removed in images/grafana.
+  # Upstream: the release-13.3.3 branch has x/net v0.62.0 (fixes CVE-2026-78661) and still pins
+  # grafana/tempo as a pseudo-version, so the two pseudo-version matches will remain.
   - id: CVE-2026-78661
     paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). The plugin talks only to the
       stack's own Tempo; Grafana is published on loopback.
   - id: CVE-2026-21728
     paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       Reported against github.com/grafana/tempo pinned as a Go pseudo-version
       (v1.5.1-0.20260910130453), which Trivy cannot order against the fixed releases. Server-side
       Tempo issue; the plugin is a client and the Tempo server is 3.1.1.
   - id: CVE-2026-28377
     paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       Same pseudo-version match as CVE-2026-21728 (fixed upstream in 2.10.3); the Tempo server here
       is 3.1.1.
 
-  # Grafana 13.3.2 server binary. Reviewed 2026-12-03: no Grafana release ships the fix yet
-  # (13.3.2, 13.2.7, 13.1.11, 13.0.14 and 12.4.16 all pin openfga v1.18.3; only main has 1.23.0).
+  # Grafana 13.3.2 server binary. Reviewed 2026-12-04: no Grafana release ships the fix, and the
+  # release-13.3.3 branch still pins openfga v1.18.3; only main has 1.23.0, so this may last until
+  # Grafana 13.4.
   - id: CVE-2026-137181
     paths: ["usr/share/grafana/bin/grafana"]
-    expired_at: 2026-12-31
+    expired_at: 2027-01-31
     statement: >-
       github.com/openfga/openfga v1.18.3, unauthorized access via request evaluation timeouts and
       query caching (fixed in 1.23.0). Grafana uses OpenFGA only for the experimental "zanzana"

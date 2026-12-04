@@ -191,8 +191,9 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
 파일 단위 범위, 사유, 만료일과 함께 적습니다. 만료되면 스캔이 다시 실패하고, 수정 버전을 고정하는 즉시
-항목을 지웁니다. 현재 예외(2026-11-30 검토, 2026-12-31 만료): Tempo 3.1.1(go-jose, x/net DoS),
-Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건).
+항목을 지웁니다. 현재 예외(2026-12-04 검토, 2027-01-31 만료): Tempo 3.1.1(go-jose, x/net,
+OpenTelemetry Collector DoS), Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건),
+Grafana 바이너리(OpenFGA, 이 스택에서 켜지 않는 권한 엔진에서만 사용).
 
 ## 구조
 
