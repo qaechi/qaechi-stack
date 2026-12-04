@@ -106,6 +106,13 @@ Parquet으로 써서 DuckDB, Athena, Spark에서 읽을 수 있습니다. 먼저
 aws s3 ls s3://qaechi-lake/sink/ --recursive --endpoint-url http://127.0.0.1:8333
 ```
 
+문서를 `documents/` 대신 레이크에서 읽고 배치 manifest와 리포트도 레이크에 두려면 `.env.example`의 S3 설정
+(`QAECHI_SOURCE_S3=s3://qaechi-docs`, `QAECHI_S3_ENDPOINT_URL=http://seaweedfs:8333`,
+`QAECHI_BATCH_SOURCE_ROOT`, `QAECHI_BATCH_REPORT_URI=s3://qaechi-lake/reports`)을 추가하세요. 그러면 소스는
+`qaechi-docs` 버킷의 키가 됩니다. `scripts/batch-smoke.sh [문서 수]`가 이 구성을 처음부터 끝까지 확인합니다.
+서로 다른 장부 파일과 manifest를 올리고, `qaechi-batch submit --wait`으로 실행한 뒤, 리포트와 Parquet 행을
+확인하고 분당 처리 문서 수를 출력합니다. CI는 변경마다 문서 200개로 이 스크립트를 돌립니다(`batch` 작업).
+
 ### 배치 실행
 
 **[qaechi-batch](https://github.com/qaechi/qaechi-batch)**(포트 3200)는 문서 보관소 전체를 하나의
@@ -183,6 +190,7 @@ manifests/                   배치 manifest 예시. batch 서비스에 마운�
 images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
                              (images/postgres/는 pgvector도 추가)
 images/seaweedfs/            lake 프로필의 SeaweedFS 객체 저장소
+scripts/batch-smoke.sh       레이크 위 배치 실행: 업로드, 실행, 리포트, Parquet, 처리율
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결
