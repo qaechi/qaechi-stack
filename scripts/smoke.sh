@@ -181,8 +181,10 @@ g /api/dashboards/uid/qaechi-overview | python3 -c 'import sys,json;d=json.load(
 if [ "$STACK" = scale ]; then
   # Every query of the batch dashboard runs through Grafana's data source: a typo in a metric
   # name or PromQL fails here, and the panels the smoke batch run feeds must have data.
+  # Rate panels need two samples older than VictoriaMetrics' 30 s query latency offset, so the
+  # data check waits up to a minute after the batch run.
   g /api/dashboards/uid/qaechi-batch | GPASS="$GPASS" python3 -c '
-import json, os, sys, urllib.parse, urllib.request, base64
+import json, os, sys, time, urllib.parse, urllib.request, base64
 d = json.load(sys.stdin)["dashboard"]
 auth = "Basic " + base64.b64encode(("admin:" + os.environ["GPASS"]).encode()).decode()
 def query(expr):
@@ -193,12 +195,17 @@ def query(expr):
     r = json.load(urllib.request.urlopen(req))
     assert r["status"] == "success", (expr, r)
     return r["data"]["result"]
-exprs = {p["title"]: t["expr"] for p in d["panels"] for t in p.get("targets", [])}
-for expr in exprs.values():
+targets = [(p["title"], t["expr"]) for p in d["panels"] for t in p.get("targets", [])]
+for _, expr in targets:
     query(expr)
-need = ["Runs finished", "Results per minute by outcome", "Documents per minute", "Written"]
-empty = [t for t in need if not query(exprs[t])]
-print("dashboard:", d["title"], len(d["panels"]), "panels,", len(exprs), "queries OK")
+print("dashboard:", d["title"], len(d["panels"]), "panels,", len(targets), "queries OK")
+need = {"Runs finished", "Results per minute by outcome", "Documents per minute", "Written"}
+for _ in range(15):
+    empty = sorted({t for t, e in targets if t in need and not query(e)})
+    if not empty:
+        break
+    time.sleep(5)
+print("panels with data:", ", ".join(sorted(need)))
 assert not empty, f"no data for: {empty}"'
 fi
 for ds in qaechi-metrics qaechi-traces; do
