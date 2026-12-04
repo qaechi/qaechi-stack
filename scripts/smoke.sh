@@ -76,6 +76,46 @@ if [ "$STACK" = scale ]; then
   vals=$("${COMPOSE[@]}" exec -T postgres psql -U qaechi -d qaechi -tAc \
          "select count(*) from qaechi_extraction_values v join qaechi_extractions e using (job_id) where e.document_id like 'smoke-%'")
   echo "qaechi_extraction_values rows = $vals"; [ "$vals" -ge 5 ]
+  for _ in $(seq 1 12); do
+    written=$(vm 'sum(qaechi_sink_records_total{outcome="written"})' | python3 -c 'import sys,json;r=json.load(sys.stdin)["data"]["result"];print(int(float(r[0]["value"][1])) if r else 0)')
+    [ "$written" -ge 5 ] && break
+    sleep 5
+  done
+  echo "sink records written in VictoriaMetrics = $written"; [ "$written" -ge 5 ]
+
+  echo "== pgvector: the extension is built into the PostgreSQL image and works"
+  # In a transaction that is rolled back: the check leaves the database as it was.
+  vec=$("${COMPOSE[@]}" exec -T postgres psql -U qaechi -d qaechi -tA -v ON_ERROR_STOP=1 <<'SQL' | tail -n 2 | head -n 1
+begin;
+create extension if not exists vector;
+select extversion || ' ' || round(('[1,0,0]'::vector <=> '[0,1,0]'::vector)::numeric, 3) from pg_extension where extname = 'vector';
+rollback;
+SQL
+)
+  echo "pgvector version and cosine distance = $vec"
+  [ "$vec" = "$(. ./versions.env; echo "$PGVECTOR_VERSION") 1.000" ]
+
+  if "${COMPOSE[@]}" ps --services --status running | grep -qx sink-parquet; then
+    echo "== lake: SeaweedFS buckets and Parquet files from sink-parquet"
+    # Counted from inside sink-parquet, which has pyarrow and the S3 credentials.
+    lake() {
+      "${COMPOSE[@]}" exec -T sink-parquet python - <<'PY'
+import os
+from pyarrow import fs, parquet
+s3 = fs.S3FileSystem(endpoint_override=os.environ["QAECHI_S3_ENDPOINT_URL"], scheme="http")
+assert s3.get_file_info("qaechi-docs").type == fs.FileType.Directory, "bucket qaechi-docs missing"
+files = [f.path for f in s3.get_file_info(fs.FileSelector("qaechi-lake/sink/extractions", recursive=True))
+         if f.path.endswith(".parquet")]
+print(sum(parquet.ParquetFile(s3.open_input_file(p)).metadata.num_rows for p in files))
+PY
+    }
+    for _ in $(seq 1 30); do
+      rows=$(lake 2>/dev/null || echo 0)
+      [ "${rows:-0}" -ge 5 ] && break
+      sleep 3
+    done
+    echo "Parquet rows in s3://qaechi-lake/sink/extractions = $rows"; [ "$rows" -ge 5 ]
+  fi
 
   echo "== cache: a repeated job reuses the stored result through Redis"
   api /health | python3 -c 'import sys,json;h=json.load(sys.stdin);print("cache:",h.get("cache"),"| llm_rate_limit:",h.get("llm_rate_limit"));assert h.get("cache")=="redis"'

@@ -10,6 +10,11 @@
 # Published on loopback only: parser API http://127.0.0.1:3100, batch API http://127.0.0.1:3200,
 # Grafana http://127.0.0.1:3000.
 # Kafka, PostgreSQL, Redis, VictoriaMetrics and Tempo stay on the internal network.
+#
+# Optional profiles (--profile <name>, or COMPOSE_PROFILES=lake,vectors in .env):
+#   lake     SeaweedFS object store (S3 API on http://127.0.0.1:8333) with buckets qaechi-docs and
+#            qaechi-lake, and sink-parquet writing every result as Parquet to s3://qaechi-lake/sink
+#   vectors  sink-vectors writing pgvector evidence vectors (needs an embeddings API)
 name: qaechi-scale
 
 x-parser-env: &parser-env
@@ -107,6 +112,8 @@ services:
       context: ../../images/postgres
       args:
         POSTGRES_IMAGE: ${POSTGRES_IMAGE:?set in versions.env}
+        PGVECTOR_VERSION: ${PGVECTOR_VERSION:?set in versions.env}
+        PGVECTOR_SHA256: ${PGVECTOR_SHA256:?set in versions.env}
     image: qaechi/postgres:local
     pull_policy: build
     environment:
@@ -210,8 +217,114 @@ services:
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       QAECHI_SINK_WEBHOOK_SECRET: ${QAECHI_SINK_WEBHOOK_SECRET:-}
+      OTEL_SERVICE_NAME: qaechi-sink
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      parser:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (--profile vectors): one embedding per verified value in qaechi_evidence_vectors
+  # (pgvector, in the same PostgreSQL), for retrieval that cites page and quote. Its own consumer
+  # group, so it reads every result next to the sink above. Needs an OpenAI-compatible embeddings
+  # API: set QAECHI_SINK_EMBEDDING_URL, _MODEL, _DIM and _API_KEY in .env.
+  sink-vectors:
+    build:
+      context: ../../images/sink
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_SINK_VERSION: ${QAECHI_SINK_VERSION:?set in versions.env}
+    image: qaechi/sink:${QAECHI_SINK_VERSION}
+    pull_policy: build
+    profiles: [vectors]
+    environment:
+      QAECHI_SINK_TARGET: postgresql://qaechi:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/qaechi
+      QAECHI_SINK_GROUP_ID: qaechi-sink-vectors
+      QAECHI_SINK_VECTORS: "on"
+      QAECHI_SINK_EMBEDDING_URL: ${QAECHI_SINK_EMBEDDING_URL:-https://api.openai.com/v1}
+      QAECHI_SINK_EMBEDDING_MODEL: ${QAECHI_SINK_EMBEDDING_MODEL:-text-embedding-3-small}
+      QAECHI_SINK_EMBEDDING_DIM: ${QAECHI_SINK_EMBEDDING_DIM:-1536}
+      QAECHI_SINK_EMBEDDING_API_KEY: ${QAECHI_SINK_EMBEDDING_API_KEY:-${OPENAI_API_KEY:-}}
+      QAECHI_PARSER_URL: http://parser:3100
+      QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+      QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_SERVICE_NAME: qaechi-sink-vectors
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      parser:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (--profile lake): an S3-compatible object store on this host. Buckets qaechi-docs
+  # (source documents) and qaechi-lake (Parquet, reports) are created on start. The S3 API is
+  # published on loopback for uploads (aws s3 cp --endpoint-url http://127.0.0.1:8333 ...).
+  # Access requires S3_ACCESS_KEY and S3_SECRET_KEY from .env; it refuses to start without them.
+  seaweedfs:
+    build:
+      context: ../../images/seaweedfs
+      args:
+        SEAWEEDFS_IMAGE: ${SEAWEEDFS_IMAGE:?set in versions.env}
+    image: qaechi/seaweedfs:local
+    pull_policy: build
+    profiles: [lake]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+      S3_BUCKET: qaechi-docs,qaechi-lake
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$AWS_ACCESS_KEY_ID" ] && [ -n "$$AWS_SECRET_ACCESS_KEY" ] || {
+          echo "set S3_ACCESS_KEY and S3_SECRET_KEY in .env" >&2; exit 1; }
+        exec /entrypoint.sh mini -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0 -webdav=false -admin.ui=false -vector=false
+    volumes:
+      - seaweedfs-data:/data
+    ports:
+      - "127.0.0.1:8333:8333"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Optional (--profile lake): every result also as Parquet under s3://qaechi-lake/sink/, for
+  # DuckDB, Athena or Spark. Its own consumer group, next to the sink above.
+  sink-parquet:
+    build:
+      context: ../../images/sink
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_SINK_VERSION: ${QAECHI_SINK_VERSION:?set in versions.env}
+    image: qaechi/sink:${QAECHI_SINK_VERSION}
+    pull_policy: build
+    profiles: [lake]
+    environment:
+      QAECHI_SINK_TARGET: s3://qaechi-lake/sink
+      QAECHI_S3_ENDPOINT_URL: http://seaweedfs:8333
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
+      AWS_REGION: us-east-1
+      QAECHI_SINK_GROUP_ID: qaechi-sink-parquet
+      QAECHI_SINK_BATCH_SECONDS: ${QAECHI_SINK_PARQUET_BATCH_SECONDS:-60}
+      QAECHI_PARSER_URL: http://parser:3100
+      QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
+      QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OTEL_SERVICE_NAME: qaechi-sink-parquet
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    depends_on:
+      seaweedfs:
         condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
@@ -316,6 +429,7 @@ services:
 volumes:
   kafka-data:
   pg-data:
+  seaweedfs-data:
   batch-reports:
   vm-data:
   tempo-data:

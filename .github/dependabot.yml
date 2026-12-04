@@ -22,5 +22,8 @@ updates:
     directory: /images/postgres
     schedule: { interval: weekly }
   - package-ecosystem: docker
+    directory: /images/seaweedfs
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
     directory: /images/redis
     schedule: { interval: weekly }
