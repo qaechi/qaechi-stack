@@ -175,7 +175,7 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.2 |
 | qaechi-sink (PyPI, Scale 스택) | 1.3.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel` extra, Scale 스택) | 0.2.0 |
 | Python 베이스 이미지 | 3.13.18-slim |

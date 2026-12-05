@@ -181,7 +181,7 @@ CVEs.
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.0 |
+| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.2 |
 | qaechi-sink (PyPI, Scale stack) | 1.3.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel` extras, Scale stack) | 0.2.0 |
 | Python base image | 3.13.18-slim |
