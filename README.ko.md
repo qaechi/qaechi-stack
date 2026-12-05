@@ -10,6 +10,7 @@
 | **Lite** | 파서 서비스 1개 + 전체 관측성. PoC, 작은 팀, 하루 수천 건 이하 | **사용 가능** |
 | **Scale** | Kafka, 파서 worker 여러 개, PostgreSQL, Redis. 상시 대용량 | **사용 가능** |
 | **Batch** | Scale 스택의 qaechi-batch. 수천 개 파일을 실행 단위로 처리하고 재시도, 진행률, 실행별 리포트 제공 | **사용 가능**(Scale에 포함) |
+| **Enterprise** | 업무 트랜잭션 연계, Kubernetes 운영, 폐쇄망 | [도입 문의](https://qaechi.github.io/ko/enterprise/) |
 
 ## Lite 스택
 
@@ -113,48 +114,6 @@ aws s3 ls s3://qaechi-lake/sink/ --recursive --endpoint-url http://127.0.0.1:833
 서로 다른 장부 파일과 manifest를 올리고, `qaechi-batch submit --wait`으로 실행한 뒤, 리포트와 Parquet 행을
 확인하고 분당 처리 문서 수를 출력합니다. CI는 변경마다 문서 200개로 이 스크립트를 돌립니다(`batch` 작업).
 
-### Outbox 릴레이 (enterprise profile)
-
-파싱 요청이 절대 사라지면 안 되는 업무라면, 서비스가 자기 행과 같은 트랜잭션 안에서 `qaechi_outbox` 테이블에
-요청을 씁니다. Python은 [qaechi-outbox](https://github.com/qaechi/qaechi-outbox), Java는
-`io.github.qaechi:qaechi-outbox`를 사용합니다. `enterprise` profile은 커밋된 행을 Kafka로 보내는 릴레이를
-추가합니다.
-
-```text
-업무 트랜잭션 ──INSERT──▶ qaechi_outbox ──WAL──▶ cdc-relay (Kafka Connect + Debezium) ──▶ qaechi.parse.jobs ──▶ worker
-```
-
-`.env`에 `QAECHI_CDC_PASSWORD`를 설정하고 `--profile enterprise`로 기동합니다(`COMPOSE_PROFILES`에 추가해도
-됩니다). PostgreSQL은 `wal_level=logical`로 실행됩니다. 이 profile에 필요한 설정이며 다른 동작은 바뀌지 않습니다.
-
-| 서비스 | 하는 일 |
-|---|---|
-| `cdc-init` | `qaechi_outbox` 테이블, 그 테이블만 담은 publication `qaechi_outbox_pub`, 사용자 `qaechi_cdc`(REPLICATION, 그 테이블 읽기만)를 만들고 종료합니다. 다시 실행해도 안전합니다: [`config/postgres/cdc-init.sql`](config/postgres/cdc-init.sql) |
-| `cdc-topics` | 릴레이의 heartbeat 토픽을 만들고 종료합니다 |
-| `cdc-relay` | 스택의 Kafka 이미지로 실행하는 Kafka Connect. [Debezium PostgreSQL 커넥터](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) 3.7.1과 outbox EventRouter만 설치되어 있습니다. 커넥터 설정은 [`config/debezium/qaechi-outbox.json`](config/debezium/qaechi-outbox.json)이며 기동할 때 등록합니다. `aggregatetype`은 토픽, `aggregateid`(`documentId`)는 키, `payload`는 일반 JSON인 `JobMessage`, `traceparent`는 헤더가 됩니다 |
-| `cdc-lag` | 복제 슬롯의 지연과 상태를 15초마다 VictoriaMetrics로 보냅니다 |
-
-- **최소 한 번 전달.** 장애 뒤 릴레이가 같은 행을 다시 보낼 수 있습니다. 메시지의 작업 ID가 같고 worker는
-  이미 끝낸 작업을 건너뛰므로 결과는 한 건입니다. 릴레이는 위치를 `qaechi.cdc.offsets`에(설정과 상태는
-  `qaechi.cdc.configs`, `qaechi.cdc.status`에) 저장하고 재시작 후 그 위치부터 이어갑니다.
-- **INSERT만.** UPDATE, DELETE(`purge()`, delete-after-insert), tombstone은 메시지를 만들지 않습니다.
-- **지연.** 복제 슬롯은 릴레이가 확인할 때까지 WAL을 남겨 두므로, 릴레이가 멈추면 디스크가 찹니다.
-  **Qaechi: outbox relay** 대시보드가 지연을 보여 주고, 1 GiB 넘게 15분 동안 쌓이면 Grafana 경고
-  **Outbox relay lag**가 울립니다(알림을 받으려면 Grafana에서 contact point를 추가하십시오). 릴레이를 영구히
-  없앨 때는 슬롯도 지우십시오: `select pg_drop_replication_slot('qaechi_outbox')`.
-- **업무 데이터베이스에 붙일 때.** 테이블 소유자로 `psql -v cdc_password=... -f config/postgres/cdc-init.sql`을
-  실행하고, `wal_level=logical`(Amazon RDS는 `rds.logical_replication=1`)을 설정한 뒤
-  `QAECHI_CDC_DATABASE_HOST`, `_PORT`, `_NAME`으로 릴레이를 그 데이터베이스에 연결합니다. 이미 Kafka Connect(Amazon
-  MSK Connect 포함)를 운영 중이면 그곳에 Debezium PostgreSQL 플러그인을 설치하고
-  [`config/debezium/qaechi-outbox.json`](config/debezium/qaechi-outbox.json)으로 같은 커넥터를 만듭니다. worker 설정은
-  [`connect-distributed.properties`](config/debezium/connect-distributed.properties)를 따릅니다(키와 헤더는 일반 문자열,
-  값은 스키마 없는 JSON).
-
-profile이 켜져 있으면 `scripts/smoke.sh scale`이 전 과정을 확인합니다. qaechi-outbox로 트랜잭션 안에서 쓴
-요청이 파싱되고, 롤백한 요청은 Kafka에 가지 않으며, 같은 행이 다시 와도 결과는 한 건이고, 정리(purge)는
-메시지를 만들지 않습니다. Kafka 메시지의 키와 `traceparent` 헤더가 쓴 그대로인지, worker의 span이 쓴 쪽의
-트레이스에 Tempo에서 이어지는지도 확인합니다.
-
 ### 배치 실행
 
 **[qaechi-batch](https://github.com/qaechi/qaechi-batch)**(포트 3200)는 문서 보관소 전체를 하나의
@@ -230,7 +189,6 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 | pgvector (PostgreSQL 이미지 안) | 0.8.7. 릴리스 소스를 SHA-256으로 확인해 빌드 |
 | SeaweedFS (Scale 스택, `lake` 프로필) | 4.56 (Alpine), Alpine 업데이트로 다시 빌드, S3 API는 loopback만 |
 | Redis (Scale 스택) | 8.12.0 (Alpine 3.23), Alpine 업데이트로 다시 빌드, `redis` 사용자로 실행, 내부망 전용 |
-| Debezium PostgreSQL 커넥터 (Scale 스택, `enterprise` profile) | 3.7.1.Final, 위 Kafka 이미지의 Kafka Connect에 설치, 플러그인 SHA-256 확인, 내부망 전용 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -251,12 +209,10 @@ images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
 images/batch/                PyPI에서 설치하는 qaechi-batch 이미지
 manifests/                   배치 manifest 예시. batch 서비스에 마운트
 images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
-                             (images/postgres/는 pgvector도 추가, images/kafka/는 outbox 릴레이의 Connect 이미지도 빌드)
+                             (images/postgres/는 pgvector도 추가)
 images/seaweedfs/            lake 프로필의 SeaweedFS 객체 저장소
 scripts/batch-smoke.sh       레이크 위 배치 실행: 업로드, 실행, 리포트, Parquet, 처리율
-config/debezium/             outbox 릴레이: Kafka Connect worker 설정과 Debezium 커넥터
-config/postgres/             outbox 테이블, publication, 릴레이 사용자, 슬롯 지연 지표
-config/                      Tempo, Grafana 설정(대시보드, outbox 지연 경고)
+config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결
 scripts/smoke.sh             CI가 쓰는 종단 간 점검

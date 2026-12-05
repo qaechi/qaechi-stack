@@ -2,10 +2,9 @@
 // exact version of the stack is set. One PR per dependency, so a single component can be updated
 // and released on its own (YYYY.MM.N+1). Security fixes skip the schedule and the waiting period.
 //
-// Not tracked: PGVECTOR_VERSION with PGVECTOR_SHA256, DEBEZIUM_VERSION with
-// DEBEZIUM_POSTGRES_PLUGIN_SHA256 and the LZ4/Snappy versions in images/kafka, because their
-// checksums have to change in the same commit. Check them by hand when the daily scan
-// (security.yml) or upstream announces a fix.
+// Not tracked: PGVECTOR_VERSION with PGVECTOR_SHA256 and the LZ4/Snappy versions in
+// images/kafka, because their checksums have to change in the same commit. Check them by hand
+// when the daily scan (security.yml) or upstream announces a fix.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended"],
@@ -54,20 +53,12 @@
       depNameTemplate: "qaechi-batch",
       datasourceTemplate: "pypi",
     },
-    {
-      customType: "regex",
-      description: "qaechi-outbox in versions.env (the enterprise smoke test)",
-      managerFilePatterns: ["/^versions\\.env$/"],
-      matchStrings: ["QAECHI_OUTBOX_VERSION=(?<currentValue>\\S+)"],
-      depNameTemplate: "qaechi-outbox",
-      datasourceTemplate: "pypi",
-    },
   ],
   packageRules: [
     {
       // Our own modules: no waiting period, and the PR title says what it is.
       matchDatasources: ["pypi"],
-      matchPackageNames: ["qaechi-parser", "qaechi-sink", "qaechi-batch", "qaechi-outbox"],
+      matchPackageNames: ["qaechi-parser", "qaechi-sink", "qaechi-batch"],
       minimumReleaseAge: null,
       commitMessageTopic: "{{depName}}",
     },
