@@ -17,8 +17,8 @@ case "$name" in
     # Throwaway values: compose needs them to render the file, nothing is started.
     env_file=$(mktemp)
     printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > "$env_file"
-    # Services behind a profile (seaweedfs, cdc-relay) are built and listed only when it is on.
-    export COMPOSE_PROFILES=lake,vectors,enterprise
+    # Services behind a profile (seaweedfs) are built and listed only when it is on.
+    export COMPOSE_PROFILES=lake,vectors
     compose=(docker compose --env-file versions.env --env-file "$env_file" -f stacks/scale/docker-compose.yml)
     "${compose[@]}" build "$name" >&2
     "${compose[@]}" config --format json | jq -r --arg s "$name" '.services[$s].image'
