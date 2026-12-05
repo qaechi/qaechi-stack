@@ -1,5 +1,6 @@
 # Every change: start the Lite stack, prove metrics, traces and the dashboard work end to end,
-# and scan every image for known vulnerabilities. Weekly: rescan for newly published CVEs.
+# and scan every image for known vulnerabilities. Weekly: everything again, with fresh images.
+# The daily rescan for newly published CVEs, on main and the latest release, is security.yml.
 name: Stack
 
 on:
@@ -84,26 +85,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Same list as security.yml.
         image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
         id: img
-        run: |
-          set -a; . ./versions.env; set +a
-          case "$MATRIX_IMAGE" in
-            parser|grafana|sink|batch|kafka|postgres|redis|seaweedfs|victoriametrics)
-              # Images this repository builds: scan exactly what the stack runs.
-              printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
-              docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml build "$MATRIX_IMAGE"
-              ref=$(docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml config --format json | jq -r --arg s "$MATRIX_IMAGE" '.services[$s].image')
-              echo "ref=$ref" >> "$GITHUB_OUTPUT" ;;
-            *) echo "ref=${!MATRIX_IMAGE}" >> "$GITHUB_OUTPUT" ;;
-          esac
         env:
           MATRIX_IMAGE: ${{ matrix.image }}
-          # Services behind a profile (seaweedfs) are built and listed only when it is on.
-          COMPOSE_PROFILES: lake,vectors
+        # Images this repository builds are built first, so the scan sees exactly what the stack runs.
+        run: |
+          ref=$(scripts/image-ref.sh "$MATRIX_IMAGE")
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       # Pinned by commit SHA (v0.36.0). Fails on HIGH/CRITICAL findings that have a fix.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:

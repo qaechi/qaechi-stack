@@ -1,0 +1,114 @@
+# Every day: scan every image the stack runs again, on main and on the latest release, so
+# vulnerabilities published after a change are found. Results go to code scanning. A fixable HIGH
+# or CRITICAL finding opens an issue (label `security`): bump that one line in versions.env and
+# make a PATCH release (YYYY.MM.N+1), or, if there is no fix yet, add a scoped exception with an
+# expiry date to .trivyignore.yaml. Exceptions always come from main.
+name: Security
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  issues: write
+
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      refs: ${{ steps.refs.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The release is scanned too when its versions or images differ from main.
+      - id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$latest" ] && ! git diff --quiet "$latest" HEAD -- versions.env images stacks config; then
+            echo "refs=[\"main\",\"$latest\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'refs=["main"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  scan:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+        # Same list as the scan job in stack.yml.
+        image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          path: target
+          fetch-depth: 0
+      - name: Resolve image
+        id: img
+        env:
+          MATRIX_IMAGE: ${{ matrix.image }}
+          MATRIX_REF: ${{ matrix.ref }}
+          STACK_DIR: target
+        run: |
+          ref=$(scripts/image-ref.sh "$MATRIX_IMAGE")
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # Code scanning files the results under the scanned commit: main or the release tag.
+          echo "sha=$(git -C target rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "gitref=$(git -C target rev-parse --symbolic-full-name "$MATRIX_REF")" >> "$GITHUB_OUTPUT"
+      - name: Scan for code scanning
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy.sarif
+          trivyignores: .trivyignore.yaml
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+          category: ${{ matrix.ref }}-${{ matrix.image }}
+          ref: ${{ steps.img.outputs.gitref }}
+          sha: ${{ steps.img.outputs.sha }}
+      - name: Gate
+        id: gate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          trivyignores: .trivyignore.yaml
+          skip-setup-trivy: true
+      - name: Open an issue
+        if: failure() && steps.gate.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.img.outputs.ref }}
+          REF: ${{ matrix.ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Fixable vulnerabilities in $IMAGE ($REF)"
+          gh label create security --color B60205 --description "Security fix needed" 2>/dev/null || true
+          number=$(gh issue list --label security --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "Still found: $RUN_URL"
+            exit 0
+          fi
+          gh issue create --label security --title "$title" --body "The daily scan found HIGH or CRITICAL findings with a fix in \`$IMAGE\` on \`$REF\`: $RUN_URL
+
+          - Fixed in a newer upstream release: bump that one line in \`versions.env\` and make a PATCH release (\`YYYY.MM.N+1\`). Update the versions table on the site the same day.
+          - Fixed only in Debian packages of an image built here: rebuilding picks them up (the images run \`apt-get upgrade\`); make a PATCH release.
+          - No fix yet: add a scoped entry with a reason and an expiry date (at most 31 days) to \`.trivyignore.yaml\`."

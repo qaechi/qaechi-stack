@@ -176,8 +176,9 @@ tested set of exact versions: check out its tag to get the same stack again late
 Every component is pinned to an exact version in [`versions.env`](versions.env), the latest stable
 release when it was last updated, and checked against the OSV vulnerability database. CI builds and
 starts the stack on every change, runs the smoke test, and **scans every image with Trivy, failing
-on HIGH or CRITICAL vulnerabilities that have a fix**. A weekly scheduled run catches newly published
-CVEs.
+on HIGH or CRITICAL vulnerabilities that have a fix**. A daily scan of main and the latest release
+catches newly published CVEs and opens an issue for each fixable one, and Renovate opens one PR per
+component when a newer version appears, so a single component can be updated and released alone.
 
 | Component | Version |
 |---|---|
