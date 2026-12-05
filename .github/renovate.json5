@@ -1,0 +1,71 @@
+// Renovate replaces Dependabot here because it can read versions.env, the one place where every
+// exact version of the stack is set. One PR per dependency, so a single component can be updated
+// and released on its own (YYYY.MM.N+1). Security fixes skip the schedule and the waiting period.
+//
+// Not tracked: PGVECTOR_VERSION with PGVECTOR_SHA256 and the LZ4/Snappy versions in
+// images/kafka, because their checksums have to change in the same commit. Check them by hand
+// when the daily scan (security.yml) or upstream announces a fix.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+  timezone: "Asia/Seoul",
+  schedule: ["before 9am on monday"],
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  labels: ["dependencies"],
+  // Wait three days after a release so broken versions are usually withdrawn first.
+  minimumReleaseAge: "3 days",
+  osvVulnerabilityAlerts: true,
+  vulnerabilityAlerts: {
+    labels: ["security"],
+    schedule: ["at any time"],
+    minimumReleaseAge: null,
+  },
+  customManagers: [
+    {
+      customType: "regex",
+      description: "Upstream images in versions.env",
+      managerFilePatterns: ["/^versions\\.env$/"],
+      matchStrings: ["[A-Z_]+_IMAGE=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)"],
+      datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      description: "qaechi-parser in versions.env",
+      managerFilePatterns: ["/^versions\\.env$/"],
+      matchStrings: ["QAECHI_PARSER_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "qaechi-parser",
+      datasourceTemplate: "pypi",
+    },
+    {
+      customType: "regex",
+      description: "qaechi-sink in versions.env",
+      managerFilePatterns: ["/^versions\\.env$/"],
+      matchStrings: ["QAECHI_SINK_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "qaechi-sink",
+      datasourceTemplate: "pypi",
+    },
+    {
+      customType: "regex",
+      description: "qaechi-batch in versions.env",
+      managerFilePatterns: ["/^versions\\.env$/"],
+      matchStrings: ["QAECHI_BATCH_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "qaechi-batch",
+      datasourceTemplate: "pypi",
+    },
+  ],
+  packageRules: [
+    {
+      // Our own modules: no waiting period, and the PR title says what it is.
+      matchDatasources: ["pypi"],
+      matchPackageNames: ["qaechi-parser", "qaechi-sink", "qaechi-batch"],
+      minimumReleaseAge: null,
+      commitMessageTopic: "{{depName}}",
+    },
+    {
+      // Elasticsearch and Kibana (D8) must stay on the same version: one PR for both.
+      matchPackageNames: ["/elasticsearch/", "/kibana/"],
+      groupName: "Elasticsearch and Kibana",
+    },
+  ],
+}
