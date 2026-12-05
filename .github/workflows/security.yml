@@ -46,7 +46,7 @@ jobs:
       matrix:
         ref: ${{ fromJSON(needs.refs.outputs.refs) }}
         # Same list as the scan job in stack.yml.
-        image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
+        image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, cdc-relay, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7

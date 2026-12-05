@@ -115,6 +115,53 @@ there too, add the S3 block from `.env.example` (`QAECHI_SOURCE_S3=s3://qaechi-d
 manifest, runs them with `qaechi-batch submit --wait`, checks the report and the Parquet rows, and
 prints documents per minute. CI runs it with 200 documents on every change (job `batch`).
 
+### Outbox relay (enterprise profile)
+
+When a parse request must never be lost, your service writes it to the `qaechi_outbox` table in
+the same transaction as its own row, with [qaechi-outbox](https://github.com/qaechi/qaechi-outbox)
+(Python) or `io.github.qaechi:qaechi-outbox` (Java). The `enterprise` profile adds the relay that
+sends each committed row to Kafka:
+
+```text
+your transaction ──INSERT──▶ qaechi_outbox ──WAL──▶ cdc-relay (Kafka Connect + Debezium) ──▶ qaechi.parse.jobs ──▶ workers
+```
+
+Set `QAECHI_CDC_PASSWORD` in `.env` and start with `--profile enterprise` (or add it to
+`COMPOSE_PROFILES`). PostgreSQL runs with `wal_level=logical`, which the profile needs and which
+changes nothing else.
+
+| Service | What it does |
+|---|---|
+| `cdc-init` | Creates `qaechi_outbox`, the publication `qaechi_outbox_pub` (that table only) and the user `qaechi_cdc` (REPLICATION, read on that table only), then exits. Safe to run again: [`config/postgres/cdc-init.sql`](config/postgres/cdc-init.sql) |
+| `cdc-topics` | Creates the relay's heartbeat topic, then exits |
+| `cdc-relay` | Kafka Connect (the stack's Kafka image) with only the [Debezium PostgreSQL connector](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) 3.7.1 and its outbox EventRouter. The connector is [`config/debezium/qaechi-outbox.json`](config/debezium/qaechi-outbox.json), registered at start: `aggregatetype` is the topic, `aggregateid` (the `documentId`) the key, `payload` the `JobMessage` as plain JSON, `traceparent` a header |
+| `cdc-lag` | Sends the replication slot's lag and state to VictoriaMetrics every 15 s |
+
+- **At least once.** After a crash the relay may send a row again; the message keeps its job ID
+  and a worker skips a job it has already finished, so there is one result. The relay keeps its
+  position in `qaechi.cdc.offsets` (with its configuration and status in `qaechi.cdc.configs` and
+  `qaechi.cdc.status`) and continues there after a restart.
+- **Only inserts.** Updates, deletes (`purge()`, delete-after-insert) and tombstones make no
+  message.
+- **Lag.** A replication slot keeps WAL until the relay confirms it, so a stopped relay fills the
+  disk. The **Qaechi: outbox relay** dashboard shows the lag, and the Grafana alert **Outbox relay
+  lag** fires when more than 1 GiB is held for 15 minutes (add a contact point in Grafana to be
+  notified). If you remove the relay for good, drop the slot:
+  `select pg_drop_replication_slot('qaechi_outbox')`.
+- **Your own database.** Run `cdc-init.sql` there as the table owner with
+  `psql -v cdc_password=... -f config/postgres/cdc-init.sql`, set `wal_level=logical` (on Amazon
+  RDS: `rds.logical_replication=1`), and point the relay at it with `QAECHI_CDC_DATABASE_HOST`,
+  `_PORT` and `_NAME`. Already running Kafka Connect (Amazon MSK Connect too)? Install the
+  Debezium PostgreSQL plugin there and create the same connector from
+  [`config/debezium/qaechi-outbox.json`](config/debezium/qaechi-outbox.json), with the worker
+  settings of [`connect-distributed.properties`](config/debezium/connect-distributed.properties)
+  (plain string keys and headers, JSON values without schemas).
+
+`scripts/smoke.sh scale` checks the whole path when the profile is on: a request written with
+qaechi-outbox in a transaction is parsed, a rolled-back one never reaches Kafka, the same row
+again gives no second result, a purge sends nothing, the Kafka message has the plain key and the
+writer's `traceparent`, and the worker's spans join the writer's trace in Tempo.
+
 ### Batch runs
 
 **[qaechi-batch](https://github.com/qaechi/qaechi-batch)** (port 3200) runs a whole archive as one
@@ -194,6 +241,7 @@ component when a newer version appears, so a single component can be updated and
 | pgvector (in the PostgreSQL image) | 0.8.7, built from the release source checked by SHA-256 |
 | SeaweedFS (Scale stack, `lake` profile) | 4.56 (Alpine), rebuilt with Alpine updates, S3 API on loopback |
 | Redis (Scale stack) | 8.12.0 (Alpine 3.23), rebuilt with Alpine updates, runs as `redis`, internal network only |
+| Debezium PostgreSQL connector (Scale stack, `enterprise` profile) | 3.7.1.Final, in Kafka Connect on the Kafka image above, plugin checked by SHA-256, internal network only |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -216,10 +264,13 @@ images/sink/                 qaechi-sink image built from PyPI
 images/batch/                qaechi-batch image built from PyPI
 manifests/                   sample batch manifests, mounted into the batch service
 images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
+                             (images/kafka/ also builds the Connect image of the outbox relay)
                              (images/postgres/ also adds pgvector)
 images/seaweedfs/            SeaweedFS object store for the lake profile
 scripts/batch-smoke.sh       a batch run over the lake: upload, run, report, Parquet, throughput
-config/                      Tempo and Grafana provisioning
+config/debezium/             the outbox relay: Kafka Connect worker settings and the Debezium connector
+config/postgres/             outbox table, publication and relay user; slot lag metrics
+config/                      Tempo and Grafana provisioning (dashboards, the outbox lag alert)
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder
 scripts/smoke.sh             end-to-end check used by CI
