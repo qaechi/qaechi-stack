@@ -15,6 +15,11 @@
 #   lake     SeaweedFS object store (S3 API on http://127.0.0.1:8333) with buckets qaechi-docs and
 #            qaechi-lake, and sink-parquet writing every result as Parquet to s3://qaechi-lake/sink
 #   vectors  sink-vectors writing pgvector evidence vectors (needs an embeddings API)
+#   enterprise
+#            transactional outbox relay: your services write parse requests to the qaechi_outbox
+#            table in their own transaction (qaechi-outbox for Java and Python), and Kafka Connect
+#            with the Debezium connector sends each committed row to qaechi.parse.jobs. Needs
+#            QAECHI_CDC_PASSWORD
 name: qaechi-scale
 
 x-parser-env: &parser-env
@@ -123,6 +128,9 @@ services:
         PGVECTOR_SHA256: ${PGVECTOR_SHA256:?set in versions.env}
     image: qaechi/postgres:local
     pull_policy: build
+    # Logical WAL lets the enterprise profile's relay read outbox inserts. It adds a little WAL
+    # and changes nothing else; without the profile there is no replication slot.
+    command: ["postgres", "-c", "wal_level=logical"]
     environment:
       POSTGRES_USER: qaechi
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -377,6 +385,128 @@ services:
       postgres:
         condition: service_healthy
       kafka-init:
+        condition: service_completed_successfully
+      victoriametrics:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (--profile enterprise): the outbox table, its publication and the relay's
+  # replication user qaechi_cdc (config/postgres/cdc-init.sql), then the relay's heartbeat topic
+  # (Kafka Connect creates its own configs, offsets and status topics).
+  # Runs on every start and changes nothing the second time.
+  cdc-init:
+    build:
+      context: ../../images/postgres
+      args:
+        POSTGRES_IMAGE: ${POSTGRES_IMAGE:?set in versions.env}
+        PGVECTOR_VERSION: ${PGVECTOR_VERSION:?set in versions.env}
+        PGVECTOR_SHA256: ${PGVECTOR_SHA256:?set in versions.env}
+    image: qaechi/postgres:local
+    pull_policy: build
+    profiles: [enterprise]
+    environment:
+      PGHOST: postgres
+      PGUSER: qaechi
+      PGDATABASE: qaechi
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      QAECHI_CDC_PASSWORD: ${QAECHI_CDC_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$QAECHI_CDC_PASSWORD" ] || { echo "set QAECHI_CDC_PASSWORD in .env" >&2; exit 1; }
+        psql -X -v ON_ERROR_STOP=1 -v cdc_password="$$QAECHI_CDC_PASSWORD" -f /cdc-init.sql
+    volumes:
+      - ../../config/postgres/cdc-init.sql:/cdc-init.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  cdc-topics:
+    build:
+      context: ../../images/kafka
+      args:
+        KAFKA_IMAGE: ${KAFKA_IMAGE:?set in versions.env}
+    image: qaechi/kafka:local
+    pull_policy: build
+    profiles: [enterprise]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        t() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+              --replication-factor 1 --topic "$$1" --partitions 1 --config "$$2"; }
+        t qaechi.cdc.heartbeat.qaechi-outbox retention.ms=86400000
+    restart: "no"
+
+  # Optional (--profile enterprise): the outbox relay. Kafka Connect (the stack's own Kafka image,
+  # stage connect) with the Debezium PostgreSQL connector: committed INSERTs into qaechi_outbox
+  # become messages on the topic in aggregatetype (config/debezium/).
+  cdc-relay:
+    build:
+      context: ../../images/kafka
+      target: connect
+      args:
+        KAFKA_IMAGE: ${KAFKA_IMAGE:?set in versions.env}
+        DEBEZIUM_VERSION: ${DEBEZIUM_VERSION:?set in versions.env}
+        DEBEZIUM_POSTGRES_PLUGIN_SHA256: ${DEBEZIUM_POSTGRES_PLUGIN_SHA256:?set in versions.env}
+    image: qaechi/kafka-connect:local
+    pull_policy: build
+    profiles: [enterprise]
+    entrypoint: ["/bin/sh", "/etc/qaechi/start-connect.sh"]
+    environment:
+      QAECHI_CDC_PASSWORD: ${QAECHI_CDC_PASSWORD:-}
+      # Your own PostgreSQL instead of the stack's: run config/postgres/cdc-init.sql there first.
+      QAECHI_CDC_DATABASE_HOST: ${QAECHI_CDC_DATABASE_HOST:-postgres}
+      QAECHI_CDC_DATABASE_PORT: ${QAECHI_CDC_DATABASE_PORT:-5432}
+      QAECHI_CDC_DATABASE_NAME: ${QAECHI_CDC_DATABASE_NAME:-qaechi}
+      QAECHI_CDC_REPLICATION_FACTOR: "1"
+      QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx512m
+    volumes:
+      - ../../config/debezium:/etc/qaechi:ro
+    healthcheck:
+      test: ["CMD", "sh", "/etc/qaechi/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    stop_grace_period: 30s
+    depends_on:
+      cdc-init:
+        condition: service_completed_successfully
+      cdc-topics:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Optional (--profile enterprise): the replication slot's lag and state as metrics, for the
+  # "Qaechi: outbox relay" dashboard and its alert (config/postgres/slot-lag.sh).
+  cdc-lag:
+    build:
+      context: ../../images/postgres
+      args:
+        POSTGRES_IMAGE: ${POSTGRES_IMAGE:?set in versions.env}
+        PGVECTOR_VERSION: ${PGVECTOR_VERSION:?set in versions.env}
+        PGVECTOR_SHA256: ${PGVECTOR_SHA256:?set in versions.env}
+    image: qaechi/postgres:local
+    pull_policy: build
+    profiles: [enterprise]
+    environment:
+      PGHOST: ${QAECHI_CDC_DATABASE_HOST:-postgres}
+      PGPORT: ${QAECHI_CDC_DATABASE_PORT:-5432}
+      PGUSER: qaechi_cdc
+      PGDATABASE: ${QAECHI_CDC_DATABASE_NAME:-qaechi}
+      PGPASSWORD: ${QAECHI_CDC_PASSWORD:-}
+    entrypoint: ["/bin/sh", "/slot-lag.sh"]
+    volumes:
+      - ../../config/postgres/slot-lag.sh:/slot-lag.sh:ro
+    depends_on:
+      cdc-init:
         condition: service_completed_successfully
       victoriametrics:
         condition: service_healthy
