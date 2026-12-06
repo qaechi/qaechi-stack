@@ -69,6 +69,11 @@ API는 Lite와 같습니다. 동시 처리 작업 수는 `QAECHI_WORKER_REPLICAS
 **Queue** 영역에서 둘 다 볼 수 있습니다. 동작 방식:
 [큐 모드](https://qaechi.github.io/qaechi-parser/latest/ko/queue-mode/).
 
+worker와 sink는 health 포트(`GET /health`, worker 8081, sink 8082)로 컨테이너 상태를 보고하므로, consumer가
+멈춘 컨테이너는 `docker compose ps`에 `unhealthy`로 나옵니다. 로그는 기본이 텍스트이고, `.env`에
+`QAECHI_LOG_FORMAT=json`을 설정하면 모든 서비스가 job, run, trace ID가 담긴 JSON 한 줄씩을 남겨 Loki나
+Elasticsearch 같은 로그 플랫폼으로 바로 보낼 수 있습니다.
+
 API와 모든 worker는 **Redis** 하나를 함께 씁니다.
 
 - **결과 캐시**(이 스택에서는 기본으로 켜짐, `QAECHI_CACHE`): 같은 요청으로 이미 처리한 파일은 어느
