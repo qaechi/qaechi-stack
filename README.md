@@ -69,6 +69,11 @@ jobs topic. Redeliveries are skipped, unreadable messages go to `qaechi.parse.jo
 dashboard's **Queue** section shows both. How it works:
 [Queue mode](https://qaechi.github.io/qaechi-parser/latest/queue-mode/).
 
+Workers and sinks report their state on a health port (`GET /health`, 8081 for workers, 8082 for
+sinks), so a container whose consumers stopped shows as `unhealthy` in `docker compose ps`. Logs are
+plain text by default; set `QAECHI_LOG_FORMAT=json` in `.env` and every service writes one JSON line
+with job, run and trace IDs, ready for Loki, Elasticsearch or your log platform.
+
 The API and every worker share one **Redis**:
 
 - **Result cache** (on by default here, `QAECHI_CACHE`): a file already processed with the same

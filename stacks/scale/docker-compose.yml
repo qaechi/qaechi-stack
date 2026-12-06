@@ -40,6 +40,9 @@ x-parser-env: &parser-env
   QAECHI_CACHE_TTL_SECONDS: ${QAECHI_CACHE_TTL_SECONDS:-86400}
   QAECHI_LLM_RPM: ${QAECHI_LLM_RPM:-0}
   QAECHI_LLM_TPM: ${QAECHI_LLM_TPM:-0}
+  # Logs: text by default; json gives one object per line with job, run and trace IDs.
+  QAECHI_LOG_FORMAT: ${QAECHI_LOG_FORMAT:-text}
+  QAECHI_LOG_LEVEL: ${QAECHI_LOG_LEVEL:-}
   OTEL_SERVICE_NAME: qaechi-parser
   OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
@@ -193,13 +196,18 @@ services:
     environment:
       <<: *parser-env
       QAECHI_WORKER_PROCESSES: ${QAECHI_WORKER_PROCESSES:-2}
+      # GET /health: 200 while every consumer process runs and has subscribed.
+      QAECHI_HEALTH_PORT: "8081"
     volumes:
       - ../../documents:/data:ro
     deploy:
       replicas: ${QAECHI_WORKER_REPLICAS:-2}
-    # The image's health check probes the HTTP API, which a worker does not serve.
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
     stop_grace_period: 60s
     depends_on:
       <<: *parser-depends
@@ -224,9 +232,18 @@ services:
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       QAECHI_SINK_WEBHOOK_SECRET: ${QAECHI_SINK_WEBHOOK_SECRET:-}
+      QAECHI_LOG_FORMAT: ${QAECHI_LOG_FORMAT:-text}
+      QAECHI_LOG_LEVEL: ${QAECHI_LOG_LEVEL:-}
+      QAECHI_HEALTH_PORT: "8082"
       OTEL_SERVICE_NAME: qaechi-sink
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -260,9 +277,18 @@ services:
       QAECHI_PARSER_URL: http://parser:3100
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      QAECHI_LOG_FORMAT: ${QAECHI_LOG_FORMAT:-text}
+      QAECHI_LOG_LEVEL: ${QAECHI_LOG_LEVEL:-}
+      QAECHI_HEALTH_PORT: "8082"
       OTEL_SERVICE_NAME: qaechi-sink-vectors
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -327,9 +353,18 @@ services:
       QAECHI_PARSER_URL: http://parser:3100
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      QAECHI_LOG_FORMAT: ${QAECHI_LOG_FORMAT:-text}
+      QAECHI_LOG_LEVEL: ${QAECHI_LOG_LEVEL:-}
+      QAECHI_HEALTH_PORT: "8082"
       OTEL_SERVICE_NAME: qaechi-sink-parquet
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
     depends_on:
       seaweedfs:
         condition: service_healthy
@@ -364,6 +399,8 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      QAECHI_LOG_FORMAT: ${QAECHI_LOG_FORMAT:-text}
+      QAECHI_LOG_LEVEL: ${QAECHI_LOG_LEVEL:-}
       OTEL_SERVICE_NAME: qaechi-batch
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://victoriametrics:8428/opentelemetry/v1/metrics
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
