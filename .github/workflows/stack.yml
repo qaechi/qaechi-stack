@@ -63,7 +63,7 @@ jobs:
         run: |
           {
             printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\nPOSTGRES_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" "$RANDOM$RANDOM"
-            printf 'COMPOSE_PROFILES=lake\nS3_ACCESS_KEY=ci\nS3_SECRET_KEY=ci-%s\nQAECHI_SINK_PARQUET_BATCH_SECONDS=5\n' "$RANDOM$RANDOM"
+            printf 'COMPOSE_PROFILES=lake,sample-site\nS3_ACCESS_KEY=ci\nS3_SECRET_KEY=ci-%s\nQAECHI_SINK_PARQUET_BATCH_SECONDS=5\n' "$RANDOM$RANDOM"
             printf 'QAECHI_SOURCE_S3=s3://qaechi-docs\nQAECHI_S3_ENDPOINT_URL=http://seaweedfs:8333\n'
             printf 'QAECHI_BATCH_SOURCE_ROOT=s3://qaechi-docs\nQAECHI_BATCH_REPORT_URI=s3://qaechi-lake/reports\n'
           } > .env
