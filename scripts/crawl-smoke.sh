@@ -6,10 +6,10 @@
 #   scripts/crawl-smoke.sh
 #
 # 1. `qaechi-batch crawl` with sample-site/crawl.yaml into s3://qaechi-docs/crawl-smoke/<run>/:
-#    four pages and the linked CSV in the manifest, the noindex draft left out, /private/ refused by
+#    four pages, the linked CSV and HWPX file in the manifest, the noindex draft left out, /private/ refused by
 #    robots.txt, the external link out of scope.
 # 2. Runs the manifest (incremental) and checks that every result in PostgreSQL (qaechi-sink) has
-#    the page's sourceUrl, and that the CSV was read as a ledger.
+#    the page's sourceUrl, that the CSV was read as a ledger and the HWPX file as a page.
 # 3. Crawls again over the same folder: every document is answered 304 and keeps its fingerprint,
 #    so an incremental run of the new manifest skips all of them.
 # Prints a Markdown summary; CI appends it to the job summary. Each call uses its own folder.
@@ -62,10 +62,11 @@ import json, sys
 tmp, run, site = sys.argv[1:]
 c = json.load(open(f"{tmp}/crawl-1.json"))
 rows = json.load(open(f"{tmp}/manifest-1.json"))
-assert (c["pages"], c["attachments"], c["noindex"], c["notModified"]) == (4, 1, 1, 0), c
+assert (c["pages"], c["attachments"], c["noindex"], c["notModified"]) == (4, 2, 1, 0), c
 assert c["skipped"].get("robots") == 1, c["skipped"]
 urls = sorted(r["sourceUrl"] for r in rows)
-assert urls == [f"{site}/", f"{site}/files/ledger.csv", f"{site}/notices/2026-12-01.html",
+assert urls == [f"{site}/", f"{site}/files/ledger.csv",
+                f"{site}/files/payment-request.hwpx", f"{site}/notices/2026-12-01.html",
                 f"{site}/notices/2026-12-03.html", f"{site}/wiki/onboarding.html"], urls
 for r in rows:
     assert r["sourceKind"] == "sample-site", r
@@ -82,7 +83,7 @@ submit "s3://qaechi-docs/manifests/$RUN.jsonl" "$RUN" > "$TMP/run-1.json"
 python3 -c '
 import json,sys
 r=json.load(open(sys.argv[1])); print("run:", r["status"], r["counts"])
-assert r["status"]=="succeeded" and r["counts"]=={"succeeded": 5}, r' "$TMP/run-1.json"
+assert r["status"]=="succeeded" and r["counts"]=={"succeeded": 6}, r' "$TMP/run-1.json"
 
 echo "== results: qaechi_extractions carry the page URLs"
 "${COMPOSE[@]}" exec -T batch qaechi-batch items "$RUN" --json > "$TMP/items.json"
@@ -97,10 +98,10 @@ PY2
 )
 for _ in $(seq 1 30); do  # the sink writes shortly after each result
   stored=$(psql "SELECT count(*) FROM qaechi_extractions WHERE job_id IN ($jobs) AND source_url LIKE '$SITE/%'")
-  [ "$stored" = 5 ] && break
+  [ "$stored" = 6 ] && break
   sleep 2
 done
-echo "rows with sourceUrl: $stored (want 5)"; [ "$stored" = 5 ]
+echo "rows with sourceUrl: $stored (want 6)"; [ "$stored" = 6 ]
 psql "SELECT source_url FROM qaechi_extractions WHERE job_id IN ($jobs) ORDER BY source_url"
 values=$(psql "SELECT count(*) FROM qaechi_extraction_values WHERE job_id = '$ledger'")
 echo "ledger values: $values"; [ "$values" -gt 0 ]
@@ -112,8 +113,8 @@ python3 - "$TMP" <<'PY'
 import json, sys
 tmp = sys.argv[1]
 c = json.load(open(f"{tmp}/crawl-2.json"))
-# The four pages, the CSV and the noindex draft were stored the first time.
-assert (c["pages"], c["attachments"], c["notModified"]) == (4, 1, 6), c
+# The four pages, the CSV, the HWPX file and the noindex draft were stored the first time.
+assert (c["pages"], c["attachments"], c["notModified"]) == (4, 2, 7), c
 fp = lambda name: {r["documentId"]: (r["source"], r["sha256"]) for r in json.load(open(f"{tmp}/{name}"))}
 assert fp("manifest-1.json") == fp("manifest-2.json"), "fingerprints changed"
 print("same sources and fingerprints as the first crawl")
@@ -124,7 +125,7 @@ submit "s3://qaechi-docs/manifests/$RUN-2.jsonl" "$RUN-2" > "$TMP/run-2.json"
 python3 -c '
 import json,sys
 r=json.load(open(sys.argv[1])); print("run:", r["status"], r["counts"])
-assert r["status"]=="succeeded" and r["counts"]=={"skipped": 5}, r' "$TMP/run-2.json"
+assert r["status"]=="succeeded" and r["counts"]=={"skipped": 6}, r' "$TMP/run-2.json"
 
 python3 - "$TMP" <<'PY'
 import json, sys

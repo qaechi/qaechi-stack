@@ -5,7 +5,7 @@ sitemaps: [http://sample-site:8080/sitemap.xml]
 scope:
   maxDepth: 3
   maxPages: 100
-attachments: [.csv, .pdf, .xlsx, .docx]
+attachments: [.csv, .pdf, .xlsx, .docx, .hwpx]
 defaults:
   docType: page
 rules:
