@@ -157,6 +157,28 @@ Metrics carry no run ID, so the dashboard shows all runs together; for one run u
 `qaechi-batch status <runId>`, `qaechi-batch items <runId> --status failed` and its report.
 `scripts/smoke.sh scale` runs every query of the dashboard and checks that the main panels have data.
 
+### Web pages
+
+`qaechi-batch crawl` turns web pages into a manifest: it saves pages and their linked attachments
+to the source store and writes one row per document with the page URL (`sourceUrl`). The parser
+never fetches a URL; it reads the saved copies, and every result keeps the page URL and, per value,
+where on the page it came from (`provenance.locator`). Start the stack with
+`--profile sample-site` for a small static site on the stack's network
+(`http://sample-site:8080`, see [`sample-site/`](sample-site/README.md)) to try it without leaving
+the host:
+
+```bash
+docker compose ... exec -T batch sh -c 'cat > /tmp/crawl.yaml && qaechi-batch crawl --spec /tmp/crawl.yaml   --out s3://qaechi-docs/crawl/ --manifest s3://qaechi-docs/manifests/site.jsonl' < sample-site/crawl.yaml
+qaechi-batch submit s3://qaechi-docs/manifests/site.jsonl --wait
+```
+
+`scripts/crawl-smoke.sh` checks it end to end with the lake settings above: the crawl keeps four
+pages and the linked CSV and leaves out the `noindex` draft and the page robots.txt disallows, the
+run's results in PostgreSQL carry the page URLs, and a second crawl over the same folder is answered
+with 304 for every document, so an incremental run skips them all. CI runs it in the `batch` job.
+Before crawling a real site, read
+[what to check first](https://github.com/qaechi/qaechi-batch#web-pages).
+
 ### Load test
 
 ```bash
@@ -188,9 +210,9 @@ component when a newer version appears, so a single component can be updated and
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.2 |
-| qaechi-sink (PyPI, Scale stack) | 1.3.0 |
-| qaechi-batch (PyPI, `server`, `s3`, `otel` extras, Scale stack) | 0.2.0 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras) | 2.9.0 |
+| qaechi-sink (PyPI, Scale stack) | 1.5.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extras, Scale stack) | 0.4.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (internal network only) |
@@ -225,6 +247,8 @@ images/kafka/, images/postgres/, images/redis/  official images with security fi
                              (images/postgres/ also adds pgvector)
 images/seaweedfs/            SeaweedFS object store for the lake profile
 scripts/batch-smoke.sh       a batch run over the lake: upload, run, report, Parquet, throughput
+scripts/crawl-smoke.sh       crawl the sample site, run it, check the page URLs, crawl again (304)
+sample-site/                 a static site for the sample-site profile and its crawl spec
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder

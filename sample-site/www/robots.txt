@@ -1,0 +1,3 @@
+# The sample site's crawl rules: everything but /private/.
+User-agent: *
+Disallow: /private/

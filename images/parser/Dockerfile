@@ -1,5 +1,5 @@
-# qaechi-parser service from PyPI, with the HTTP server, OpenTelemetry, Kafka, PostgreSQL and
-# Redis extras.
+# qaechi-parser service from PyPI, with the HTTP server, OpenTelemetry, Kafka, PostgreSQL, Redis
+# and S3 extras, and `html` for better main-content detection in web pages.
 ARG PYTHON_IMAGE=python:3.13.18-slim
 FROM ${PYTHON_IMAGE}
 ARG QAECHI_PARSER_VERSION
@@ -10,7 +10,7 @@ RUN test -n "$QAECHI_PARSER_VERSION" \
  && apt-get update && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir "qaechi-parser[parse,server,otel,kafka,postgres,redis,s3]==${QAECHI_PARSER_VERSION}" \
+ && pip install --no-cache-dir "qaechi-parser[parse,html,server,otel,kafka,postgres,redis,s3]==${QAECHI_PARSER_VERSION}" \
  && python -m pip uninstall -y setuptools wheel pip \
  && useradd --create-home --uid 10001 qaechi
 USER qaechi

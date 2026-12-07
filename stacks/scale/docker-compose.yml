@@ -15,6 +15,8 @@
 #   lake     SeaweedFS object store (S3 API on http://127.0.0.1:8333) with buckets qaechi-docs and
 #            qaechi-lake, and sink-parquet writing every result as Parquet to s3://qaechi-lake/sink
 #   vectors  sink-vectors writing pgvector evidence vectors (needs an embeddings API)
+#   sample-site  a small static site at http://sample-site:8080 on the stack's network, for trying
+#            qaechi-batch crawl (scripts/crawl-smoke.sh)
 name: qaechi-scale
 
 x-parser-env: &parser-env
@@ -372,6 +374,24 @@ services:
         condition: service_completed_successfully
       parser:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Optional (--profile sample-site): a static stand-in for an intranet, sample-site/www served by
+  # Python's http.server on the stack's network only (http://sample-site:8080, never published).
+  # Crawl it from the batch service with sample-site/crawl.yaml; see scripts/crawl-smoke.sh.
+  sample-site:
+    image: ${PYTHON_IMAGE:?set in versions.env}
+    profiles: [sample-site]
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0", "--directory", "/srv/www"]
+    user: "65534:65534"
+    read_only: true
+    volumes:
+      - ../../sample-site/www:/srv/www:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/robots.txt')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   # Runs over whole archives: a manifest in (manifests/ is mounted at /manifests), one parser job

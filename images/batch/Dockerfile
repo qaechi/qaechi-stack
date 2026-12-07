@@ -1,5 +1,6 @@
 # qaechi-batch coordinator from PyPI: runs over whole archives, published to the same Kafka job
-# topic as the parser API, with retries, timeouts, reports and OpenTelemetry metrics.
+# topic as the parser API, with retries, timeouts, reports and OpenTelemetry metrics, and `crawl`
+# (sitemaps, WARC import) to turn web pages into a manifest.
 ARG PYTHON_IMAGE=python:3.13.18-slim
 FROM ${PYTHON_IMAGE}
 ARG QAECHI_BATCH_VERSION
@@ -9,7 +10,7 @@ RUN test -n "$QAECHI_BATCH_VERSION" \
  && apt-get update && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir "qaechi-batch[server,s3,otel]==${QAECHI_BATCH_VERSION}" \
+ && pip install --no-cache-dir "qaechi-batch[server,s3,otel,crawl]==${QAECHI_BATCH_VERSION}" \
  && python -m pip uninstall -y setuptools wheel pip \
  && useradd --create-home --uid 10001 qaechi \
  && mkdir /home/qaechi/reports && chown qaechi:qaechi /home/qaechi/reports
