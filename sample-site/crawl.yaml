@@ -1,0 +1,19 @@
+# Crawl spec for the sample site (profile sample-site), a stand-in for an intranet on the stack's
+# own network. scripts/crawl-smoke.sh pipes it into `qaechi-batch crawl` in the batch service.
+seeds: [http://sample-site:8080/]
+sitemaps: [http://sample-site:8080/sitemap.xml]
+scope:
+  maxDepth: 3
+  maxPages: 100
+attachments: [.csv, .pdf, .xlsx, .docx]
+defaults:
+  docType: page
+rules:
+  - match: '\.csv$'
+    docType: ledger
+    lines: true
+fetch:
+  perHostRps: 10
+  timeoutSeconds: 10
+  # The site is on the stack's private network, like an intranet. robots.txt is still respected.
+  allowPrivateNetworks: true

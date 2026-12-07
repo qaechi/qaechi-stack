@@ -154,6 +154,25 @@ qaechi-batch report archive-1
 `qaechi-batch items <runId> --status failed`, 그 실행의 리포트로 봅니다. `scripts/smoke.sh scale`이
 대시보드의 모든 쿼리를 실행하고 주요 패널에 데이터가 있는지 확인합니다.
 
+### 웹 페이지
+
+`qaechi-batch crawl`은 웹 페이지를 manifest로 바꿉니다. 페이지와 링크된 첨부 파일을 소스 저장소에 저장하고,
+문서마다 페이지 URL(`sourceUrl`)을 담은 행을 씁니다. parser는 URL을 직접 가져오지 않고 저장된 사본만 읽으며,
+모든 결과에 페이지 URL과 값마다 페이지 안 위치(`provenance.locator`)가 남습니다. `--profile sample-site`로
+시작하면 스택 네트워크 안에 작은 정적 사이트(`http://sample-site:8080`, [`sample-site/`](sample-site/README.md))가
+떠서 호스트 밖으로 나가지 않고 시험할 수 있습니다.
+
+```bash
+docker compose ... exec -T batch sh -c 'cat > /tmp/crawl.yaml && qaechi-batch crawl --spec /tmp/crawl.yaml   --out s3://qaechi-docs/crawl/ --manifest s3://qaechi-docs/manifests/site.jsonl' < sample-site/crawl.yaml
+qaechi-batch submit s3://qaechi-docs/manifests/site.jsonl --wait
+```
+
+`scripts/crawl-smoke.sh`가 위의 레이크 설정으로 처음부터 끝까지 확인합니다. 크롤링 결과에 페이지 4개와 링크된
+CSV가 들어가고 `noindex` 초안과 robots.txt가 막은 페이지는 빠지는지, 실행 결과가 PostgreSQL에 페이지 URL과
+함께 저장되는지, 같은 폴더로 다시 크롤링하면 모든 문서가 304로 응답되어 증분 실행에서 전부 건너뛰는지 봅니다.
+CI는 `batch` 작업에서 이 스크립트를 돌립니다. 실제 사이트를 크롤링하기 전에는
+[먼저 확인할 것](https://github.com/qaechi/qaechi-batch#web-pages)을 읽으세요.
+
 ### 부하 테스트
 
 ```bash
@@ -182,9 +201,9 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `server`, `otel`, `kafka`, `postgres`, `redis` extras) | 2.6.2 |
-| qaechi-sink (PyPI, Scale 스택) | 1.3.0 |
-| qaechi-batch (PyPI, `server`, `s3`, `otel` extra, Scale 스택) | 0.2.0 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras) | 2.9.0 |
+| qaechi-sink (PyPI, Scale 스택) | 1.5.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extra, Scale 스택) | 0.4.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |
@@ -217,6 +236,8 @@ images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없�
                              (images/postgres/는 pgvector도 추가)
 images/seaweedfs/            lake 프로필의 SeaweedFS 객체 저장소
 scripts/batch-smoke.sh       레이크 위 배치 실행: 업로드, 실행, 리포트, Parquet, 처리율
+scripts/crawl-smoke.sh       예시 사이트 크롤링, 실행, 페이지 URL 확인, 다시 크롤링(304)
+sample-site/                 sample-site 프로필의 정적 사이트와 크롤링 설정
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결

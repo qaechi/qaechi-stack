@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Start the Scale stack with S3 sources (lake profile)
+      - name: Start the Scale stack with S3 sources (lake and sample-site profiles)
         run: |
           {
             printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\nPOSTGRES_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" "$RANDOM$RANDOM"
@@ -75,6 +75,12 @@ jobs:
           set -o pipefail
           scripts/batch-smoke.sh "$BATCH_DOCUMENTS" | tee /tmp/batch.txt
           { echo "GitHub-hosted runner, 4 vCPU, 2 workers x 2 processes, LLM off"; sed -n '/^### Batch run/,$p' /tmp/batch.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # The sample site on the stack's network, crawled into the lake and run: no external site.
+      - name: Crawl smoke test
+        run: |
+          set -o pipefail
+          scripts/crawl-smoke.sh | tee /tmp/crawl.txt
+          sed -n '/^### Crawl to results/,$p' /tmp/crawl.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Logs
         if: failure()
         run: docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml logs --tail=200
