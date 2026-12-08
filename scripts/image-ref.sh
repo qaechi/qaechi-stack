@@ -2,12 +2,17 @@
 # Prints the image the Scale stack runs for one entry of the Trivy scan list, after building it
 # when this repository builds it. Used by the scans in .github/workflows/stack.yml and security.yml.
 #   scripts/image-ref.sh parser         builds images/parser, prints its tag
+#   scripts/image-ref.sh parser-ocr     the same with QAECHI_PARSER_IMAGE_VARIANT=ocr (Tesseract)
 #   scripts/image-ref.sh TEMPO_IMAGE    prints the upstream image from versions.env
 # STACK_DIR: the checkout to use (default: this one). security.yml points it at a release tag.
 set -euo pipefail
 
 name=${1:?usage: scripts/image-ref.sh <service or *_IMAGE variable>}
 cd "${STACK_DIR:-$(dirname "$0")/..}"
+if [ "$name" = parser-ocr ]; then
+  export QAECHI_PARSER_IMAGE_VARIANT=ocr
+  name=parser
+fi
 
 case "$name" in
   *_IMAGE)

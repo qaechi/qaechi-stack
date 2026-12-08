@@ -36,10 +36,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # With the lake profile: SeaweedFS and the Parquet sink are tested on every change too.
+      # And with the OCR parser image (Lite keeps the default one), so both are started.
       - name: Start the Scale stack
         run: |
           printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\nPOSTGRES_PASSWORD=ci-%s\n' "$RANDOM$RANDOM" "$RANDOM$RANDOM" > .env
           printf 'COMPOSE_PROFILES=lake\nS3_ACCESS_KEY=ci\nS3_SECRET_KEY=ci-%s\nQAECHI_SINK_PARQUET_BATCH_SECONDS=5\n' "$RANDOM$RANDOM" >> .env
+          echo QAECHI_PARSER_IMAGE_VARIANT=ocr >> .env
           docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml up -d --build --wait
       - name: Smoke test
         run: scripts/smoke.sh scale
@@ -92,7 +94,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same list as security.yml.
-        image: [parser, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
+        image: [parser, parser-ocr, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image

@@ -196,6 +196,22 @@ production use a three-node Kafka cluster or a managed service such as Amazon MS
 PostgreSQL and a managed Redis-compatible service such as Amazon ElastiCache; point the parser at
 them with the same variables (`QAECHI_REDIS_URL`, `rediss://` for TLS).
 
+## Scanned documents (OCR)
+
+Scanned PDF pages and image files (PNG, JPEG, TIFF) have no text to read. Set
+`QAECHI_PARSER_IMAGE_VARIANT=ocr` in `.env` and start the stack again with `--build`: the parser
+image (and in Scale every worker) then has Tesseract with Korean and English data and reads them
+with OCR (`QAECHI_OCR=tesseract`). The image is about 90 MB larger (Tesseract, its libraries and
+the language data, uncompressed). A value read by OCR is marked in its provenance (`ocr`), the
+result's groundedness is at most `unknown`, and the sink never marks it `verified` (it stays out of
+the evidence vectors too): OCR misreads digits, so send such values for review. Language, resolution and limits are the parser's `QAECHI_OCR_*` settings; see its
+[parsing rules](https://github.com/qaechi/qaechi-parser#parsing-rules) and
+[configuration](https://qaechi.github.io/qaechi-parser/latest/api/#sources).
+
+CI runs the Scale stack with this variant and the smoke test reads the scanned page
+[`documents/scan.pdf`](documents/scan.pdf) (drawn by `scripts/make-scan.py`) inside the parser and
+a worker; both parser images are scanned with Trivy.
+
 ## Versions and security
 
 Releases are tagged by date (CalVer `YYYY.MM.N`, for example `2026.12.0`). Each release is one
@@ -210,8 +226,8 @@ component when a newer version appears, so a single component can be updated and
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras) | 2.10.0 |
-| qaechi-sink (PyPI, Scale stack) | 1.5.0 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras; `ocr` and Debian's Tesseract with `QAECHI_PARSER_IMAGE_VARIANT=ocr`) | 2.11.1 |
+| qaechi-sink (PyPI, Scale stack) | 1.6.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extras, Scale stack) | 0.5.0 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -251,7 +267,8 @@ scripts/crawl-smoke.sh       crawl the sample site, run it, check the page URLs,
 sample-site/                 a static site for the sample-site profile and its crawl spec
 config/                      Tempo and Grafana provisioning
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
-documents/                   sample input, mounted as the parser's source folder
+documents/                   sample input, mounted as the parser's source folder (scan.pdf: a scanned page)
+scripts/make-scan.py         draws documents/scan.pdf
 scripts/smoke.sh             end-to-end check used by CI
 scripts/loadtest.py          throughput and latency, Markdown output
 ```
