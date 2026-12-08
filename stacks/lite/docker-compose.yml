@@ -14,7 +14,8 @@ services:
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
         QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
-    image: qaechi/parser:${QAECHI_PARSER_VERSION}
+        QAECHI_PARSER_IMAGE_VARIANT: ${QAECHI_PARSER_IMAGE_VARIANT:-}
+    image: qaechi/parser:${QAECHI_PARSER_VERSION}${QAECHI_PARSER_IMAGE_VARIANT:+-ocr}
     # Built here, never pulled: a same-named image on a registry is not ours.
     pull_policy: build
     environment:

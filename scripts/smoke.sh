@@ -5,6 +5,8 @@
 #   scripts/smoke.sh scale     Scale stack: jobs go through Kafka to the workers, a repeated job
 #                              is served from the shared Redis cache, and a qaechi-batch run over
 #                              manifests/smoke.jsonl finishes with its report
+# With QAECHI_PARSER_IMAGE_VARIANT=ocr the parser (and in Scale every worker) also reads the
+# scanned page documents/scan.pdf with Tesseract.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STACK=${1:-lite}
@@ -35,6 +37,35 @@ echo "== parse 5 documents"
 for i in 1 2 3 4 5; do
   parse "smoke-$i" > /dev/null
 done
+
+# documents/scan.pdf has no text layer: OCR reads it inside the service, with the settings and
+# Tesseract data the stack runs. (A job for it needs an LLM to pick values, which CI has not.)
+ocr_check() {
+  "${COMPOSE[@]}" exec -T "$1" python - <<'PY'
+import os
+from qaechi.parser.pipeline.load import load
+from qaechi.parser.pipeline.ocr import OcrSettings
+settings = OcrSettings.from_config()
+assert settings is not None, "QAECHI_OCR is off"
+[page] = load("/data/scan.pdf", ocr=settings)
+meta = page.meta["ocr"]
+print(f"{os.environ.get('HOSTNAME', '?')}: kind={page.kind} engine={meta['engine']} {meta['version']}"
+      f" lang={meta['lang']} confidence={meta.get('meanConfidence')} deskew={meta.get('deskewDegrees')}")
+assert page.kind == "ocr" and "1,284,330" in page.text, page.text
+PY
+}
+if [ "$("${COMPOSE[@]}" exec -T parser printenv QAECHI_OCR || true)" = tesseract ]; then
+  echo "== OCR: the scanned page documents/scan.pdf"
+  ocr_check parser
+  if [ "$STACK" = scale ]; then
+    for i in $(seq 1 "$("${COMPOSE[@]}" ps -q worker | wc -l)"); do
+      "${COMPOSE[@]}" exec -T --index "$i" worker python -c 'import os; assert os.environ["QAECHI_OCR"] == "tesseract"'
+    done
+    ocr_check worker
+  fi
+else
+  echo "== OCR: off (set QAECHI_PARSER_IMAGE_VARIANT=ocr to check it)"
+fi
 
 vm() { "${COMPOSE[@]}" exec -T victoriametrics wget -qO- "http://127.0.0.1:8428/api/v1/query?query=$1"; }
 echo "== metrics in VictoriaMetrics (waiting for the 10s export)"

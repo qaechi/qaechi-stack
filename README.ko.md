@@ -188,6 +188,21 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 클러스터나 Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL, Amazon ElastiCache 같은 Redis 호환 관리형
 서비스를 쓰고 같은 환경 변수(`QAECHI_REDIS_URL`, TLS는 `rediss://`)로 연결하세요.
 
+## 스캔 문서(OCR)
+
+스캔한 PDF 쪽과 이미지 파일(PNG, JPEG, TIFF)에는 읽을 글자가 없습니다. `.env`에
+`QAECHI_PARSER_IMAGE_VARIANT=ocr`을 설정하고 `--build`로 스택을 다시 띄우면, 파서 이미지(Scale은 모든
+worker도)에 Tesseract(한국어, 영어 데이터)가 들어가 OCR로 읽습니다(`QAECHI_OCR=tesseract`). 이미지는
+압축 전 기준 90 MB쯤(Tesseract, 라이브러리, 언어 데이터) 커집니다. OCR로 읽은 값은 provenance에 `ocr`로
+표시되고, 결과의 groundedness는 `unknown`을 넘지 않으며, sink는 이 값을 `verified`로 두지 않습니다(근거 벡터에도 넣지 않음). OCR은 숫자를 잘못 읽으므로
+이런 값은 검토로 보내세요. 언어, 해상도, 한도는 파서의 `QAECHI_OCR_*` 설정입니다. 파서의
+[파싱 규칙](https://github.com/qaechi/qaechi-parser#parsing-rules)과
+[설정](https://qaechi.github.io/qaechi-parser/latest/api/#sources)을 참고하세요.
+
+CI는 Scale 스택을 이 변형으로 띄우고, smoke 테스트가 파서와 worker 안에서 스캔 쪽
+[`documents/scan.pdf`](documents/scan.pdf)(`scripts/make-scan.py`가 그림)를 읽습니다. 두 파서 이미지는
+모두 Trivy로 스캔합니다.
+
 ## 버전과 보안
 
 릴리스는 날짜로 태그를 붙입니다(CalVer `YYYY.MM.N`, 예: `2026.12.0`). 릴리스 하나는 함께 검증한 정확한 버전
@@ -201,8 +216,8 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras) | 2.10.0 |
-| qaechi-sink (PyPI, Scale 스택) | 1.5.0 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras. `QAECHI_PARSER_IMAGE_VARIANT=ocr`이면 `ocr` extra와 Debian의 Tesseract) | 2.11.1 |
+| qaechi-sink (PyPI, Scale 스택) | 1.6.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extra, Scale 스택) | 0.5.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
@@ -240,7 +255,8 @@ scripts/crawl-smoke.sh       예시 사이트 크롤링, 실행, 페이지 URL �
 sample-site/                 sample-site 프로필의 정적 사이트와 크롤링 설정
 config/                      Tempo, Grafana 설정
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
-documents/                   샘플 입력, 파서의 소스 폴더로 연결
+documents/                   샘플 입력, 파서의 소스 폴더로 연결 (scan.pdf: 스캔한 쪽)
+scripts/make-scan.py         documents/scan.pdf를 그림
 scripts/smoke.sh             CI가 쓰는 종단 간 점검
 scripts/loadtest.py          처리량과 지연 측정, Markdown 출력
 ```
