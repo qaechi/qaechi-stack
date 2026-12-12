@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>공지 게시판</title>
+  <script>
+    // Like many public boards: rows open a post through a script call, not a plain link.
+    function fn_view(id) { location.href = "/notices/" + id + ".html"; }
+  </script>
+</head>
+<body>
+  <main>
+    <h1 id="board">공지 게시판</h1>
+    <table>
+      <thead><tr><th>번호</th><th>제목</th><th>첨부</th></tr></thead>
+      <tbody>
+        <tr onclick="fn_view('2026-12-08'); return false;">
+          <td>3</td>
+          <td><a href="javascript:fn_view('2026-12-08');">송년회 안내</a></td>
+          <td><a href="/cmm/fms/FileDown.do?atchFileId=FILE_000000000001&amp;fileSn=0">참가 신청서</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>
