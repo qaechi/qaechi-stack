@@ -4,25 +4,12 @@
 # exact file, with a reason and an expiry date. When an entry expires CI fails again and forces a
 # review. Remove the entry as soon as an upstream release ships the fix (bump versions.env).
 #
-# Reviewed 2026-12-04 against grafana/tempo 3.1.1 and grafana/grafana 13.3.2, still the latest
-# stable releases (no newer release or security image tag). Renewed for one month. Tempo is never
-# published outside the compose network.
+# Reviewed 2026-12-04 against grafana/grafana 13.3.2, and 2026-12-12 against grafana/tempo 3.1.2
+# and ollama/ollama 0.40.22, all still the latest stable releases (no newer release or security
+# image tag). Tempo and Ollama are never published outside the compose network.
 vulnerabilities:
-  # Tempo 3.1.1 binary. Upstream: the release-v3.1 branch already has go-jose v4.1.6 and
-  # x/net v0.62.0, so the next 3.1.x release fixes both; main also has collector v1.71.0, and the
-  # backport to release-v3.1 is open (grafana/tempo#8561).
-  - id: CVE-2026-116587
-    paths: ["tempo"]
-    expired_at: 2027-01-31
-    statement: >-
-      go-jose v4.1.4, DoS via crafted RSA parameters in JWKs (fixed in 4.1.6). Tempo here has no
-      JWT or JWKS authentication configured and is reachable only from the internal network.
-  - id: CVE-2026-78661
-    paths: ["tempo"]
-    expired_at: 2027-01-31
-    statement: >-
-      golang.org/x/net/html DoS via crafted HTML (fixed in 0.62.0). Tempo does not parse untrusted
-      HTML; internal network only.
+  # Tempo 3.1.2 binary. 3.1.2 (2026-12-10) fixed go-jose, x/net and klauspost/compress; the
+  # OpenTelemetry Collector is still v0.153.0 there (the backport, grafana/tempo#8561, is open).
   - id: GHSA-vf52-ppm4-c35w
     paths: ["tempo"]
     expired_at: 2027-01-31
@@ -47,13 +34,13 @@ vulnerabilities:
     statement: >-
       Reported against github.com/grafana/tempo pinned as a Go pseudo-version
       (v1.5.1-0.20260910130453), which Trivy cannot order against the fixed releases. Server-side
-      Tempo issue; the plugin is a client and the Tempo server is 3.1.1.
+      Tempo issue; the plugin is a client and the Tempo server is 3.1.2.
   - id: CVE-2026-28377
     paths: ["usr/share/grafana/data/plugins-bundled/tempo/**"]
     expired_at: 2027-01-31
     statement: >-
       Same pseudo-version match as CVE-2026-21728 (fixed upstream in 2.10.3); the Tempo server here
-      is 3.1.1.
+      is 3.1.2.
 
   # Grafana 13.3.2 server binary. Reviewed 2026-12-04: no Grafana release ships the fix, and the
   # release-13.3.3 branch still pins openfga v1.18.3; only main has 1.23.0, so this may last until
@@ -66,3 +53,15 @@ vulnerabilities:
       query caching (fixed in 1.23.0). Grafana uses OpenFGA only for the experimental "zanzana"
       authorization engine, which is off by default and not enabled in this stack (no
       GF_FEATURE_TOGGLES); Grafana is published on loopback.
+
+  # Ollama 0.40.22 (ollama profile), Ubuntu 24.04 base. Reviewed 2026-12-12: 0.40.22 is the
+  # newest release (2026-12-11) and still has libc6 2.39-0ubuntu8.12; Ubuntu fixed it in 8.13, so
+  # the next Ollama image should carry it. Short expiry because Ollama releases often.
+  - id: CVE-2026-136270
+    purls: ["pkg:deb/ubuntu/libc6", "pkg:deb/ubuntu/libc-bin"]
+    expired_at: 2027-01-15
+    statement: >-
+      glibc privilege escalation in AT_SECURE (setuid) programs through OUTPUT_CHARSET, which needs
+      a local user able to start such a program with chosen environment variables. The container
+      runs only the Ollama server, has no published ports and is reachable only from the stack's
+      network.
