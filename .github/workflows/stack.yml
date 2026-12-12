@@ -87,6 +87,33 @@ jobs:
         if: failure()
         run: docker compose --env-file versions.env --env-file .env -f stacks/scale/docker-compose.yml logs --tail=200
 
+  # The ollama profile without its models (gigabytes each): both stacks render with the profile
+  # and the GPU file, and the scripts pass shellcheck. The run with a real model is manual:
+  # the "Ollama smoke" workflow.
+  ollama-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render both stacks with the ollama profile
+        run: |
+          printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
+          for stack in lite scale; do
+            for extra in "" "-f stacks/ollama-gpu.yml"; do
+              # shellcheck disable=SC2086
+              COMPOSE_PROFILES=ollama QAECHI_LLM_PROVIDER=ollama docker compose --env-file versions.env \
+                --env-file .env -f "stacks/$stack/docker-compose.yml" $extra config --format json > /tmp/c.json
+              jq -e '.services.ollama and .services["ollama-init"]
+                     and .services.parser.environment.QAECHI_LLM_PROVIDER == "ollama"
+                     and .services.parser.environment.QAECHI_OLLAMA_URL == "http://ollama:11434"' /tmp/c.json > /dev/null
+            done
+            # Without the profile the stack must not start Ollama.
+            docker compose --env-file versions.env --env-file .env -f "stacks/$stack/docker-compose.yml" config --services \
+              | { ! grep -q '^ollama'; }
+          done
+      - name: shellcheck
+        run: shellcheck config/ollama/pull-models.sh scripts/ollama-smoke.sh
+
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -94,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same list as security.yml.
-        image: [parser, parser-ocr, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE]
+        image: [parser, parser-ocr, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE, OLLAMA_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image

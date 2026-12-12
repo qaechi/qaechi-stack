@@ -1,0 +1,15 @@
+# Runs the ollama service of the ollama profile on NVIDIA GPUs. Needs the NVIDIA Container Toolkit
+# on the host. Add it after the stack file:
+#   docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml \
+#     -f stacks/ollama-gpu.yml up -d --build --wait
+# Docker Desktop on a Mac cannot pass the GPU into a container: run Ollama on the Mac instead and
+# set QAECHI_OLLAMA_URL=http://host.docker.internal:11434 without the profile.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${OLLAMA_GPU_COUNT:-all}
+              capabilities: [gpu]

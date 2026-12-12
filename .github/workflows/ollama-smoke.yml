@@ -1,0 +1,40 @@
+# Manual: the Lite stack with the ollama profile and a small model on a GitHub-hosted runner
+# (CPU only). Downloads the model, reads a document with it and checks the token and time
+# metrics. Not run on every change because the model download is gigabytes.
+name: Ollama smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to pull and run (small, for a CPU runner)
+        default: gemma4:e2b
+
+permissions:
+  contents: read
+
+jobs:
+  lite-ollama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the Lite stack with the ollama profile
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          {
+            printf 'QAECHI_INTERNAL_TOKEN=ci-token\nGRAFANA_ADMIN_PASSWORD=ci-%s\n' "$RANDOM$RANDOM"
+            printf 'COMPOSE_PROFILES=ollama\nQAECHI_LLM_PROVIDER=ollama\nQAECHI_LLM_MODEL=%s\n' "$MODEL"
+            # A CPU runner: allow slow calls and keep the context small.
+            printf 'QAECHI_LLM_TIMEOUT_SECONDS=600\nQAECHI_OLLAMA_MAX_CTX=8192\n'
+          } > .env
+          docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml up -d --build --wait
+      - name: Ollama smoke test
+        run: |
+          set -o pipefail
+          scripts/ollama-smoke.sh | tee /tmp/ollama.txt
+          { echo "### Ollama smoke (GitHub-hosted runner, 4 vCPU, no GPU, ${{ inputs.model }})"; echo '```'; cat /tmp/ollama.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml logs --tail=200

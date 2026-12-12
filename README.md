@@ -32,6 +32,7 @@ opens as the home page:
 |---|---|
 | Throughput | Jobs in range, success rate, p95, share of zero-token jobs (parser route), jobs per minute |
 | Latency | Job p50 and p95, p95 per pipeline step (fetch, load, chunk, extract, grade, save) |
+| Model calls | Tokens per minute and p95 time of one call, by provider and model |
 | Evidence quality | Share of values with verified quotes, `null` values, quotes not in the source, grounded results |
 | Traces | Recent jobs from Tempo; open one to see every step as a span |
 
@@ -196,6 +197,43 @@ production use a three-node Kafka cluster or a managed service such as Amazon MS
 PostgreSQL and a managed Redis-compatible service such as Amazon ElastiCache; point the parser at
 them with the same variables (`QAECHI_REDIS_URL`, `rediss://` for TLS).
 
+## Free local models (Ollama)
+
+Documents that no parser covers go to a model. With the `ollama` profile that model runs in the
+stack itself, so documents never leave your network and nothing is billed. Add to `.env`:
+
+```bash
+COMPOSE_PROFILES=ollama          # with others: COMPOSE_PROFILES=lake,ollama
+QAECHI_LLM_PROVIDER=ollama
+QAECHI_LLM_MODEL=qwen3.8:27b     # pick by GPU memory: see "Choosing a model" below
+```
+
+Then start the stack as usual. The first start downloads the model into the `ollama-models`
+volume (`ollama-init`, about 18 GB for `qwen3.8:27b`) before the parser starts; later starts reuse
+it. `docker compose ... exec parser qaechi-parser doctor` checks that the model answers.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `QAECHI_OLLAMA_MODELS` | `QAECHI_LLM_MODEL` | Models to download, comma-separated. Add `bge-m3` for retrieval with `QAECHI_EMBEDDING_PROVIDER=ollama` |
+| `OLLAMA_NUM_PARALLEL` | `1` | Requests the Ollama server runs at once. Every parser process and worker shares it |
+| `QAECHI_OLLAMA_MAX_CTX` | the model's maximum | Largest context to ask for. Lower it when memory runs out |
+| `QAECHI_LLM_TIMEOUT_SECONDS` | `120` | Raise it for large models on a CPU |
+
+- **GPU (NVIDIA)**: add `-f stacks/ollama-gpu.yml` after the stack file. Needs the NVIDIA Container
+  Toolkit on the host. Without it Ollama runs on the CPU, which suits only small models such as
+  `gemma4:e4b`.
+- **Mac, or Ollama already installed**: Docker Desktop on a Mac cannot pass the GPU into a
+  container. Run Ollama on the host, leave the profile off and set
+  `QAECHI_OLLAMA_URL=http://host.docker.internal:11434`.
+- **Which model**: [Choosing a model](https://qaechi.github.io/models/) (by GPU memory, as of
+  2026-12-12) and the parser's [model settings](https://qaechi.github.io/qaechi-parser/latest/models/).
+- The **Model calls** row of the dashboard shows tokens per minute and the p95 time of one call
+  per model, so a free model and a paid one can be compared on the same documents.
+
+CI renders both stacks with the profile on every change, without downloading a model. The manual
+**Ollama smoke** workflow starts Lite with a small model (`gemma4:e2b`) on a CPU runner and reads a
+document with it ([`scripts/ollama-smoke.sh`](scripts/ollama-smoke.sh)).
+
 ## Scanned documents (OCR)
 
 Scanned PDF pages and image files (PNG, JPEG, TIFF) have no text to read. Set
@@ -226,7 +264,7 @@ component when a newer version appears, so a single component can be updated and
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras; `ocr` and Debian's Tesseract with `QAECHI_PARSER_IMAGE_VARIANT=ocr`) | 2.11.1 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras; `ocr` and Debian's Tesseract with `QAECHI_PARSER_IMAGE_VARIANT=ocr`) | 2.12.0 |
 | qaechi-sink (PyPI, Scale stack) | 1.6.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extras, Scale stack) | 0.5.0 |
 | Python base image | 3.13.18-slim |
@@ -238,6 +276,7 @@ component when a newer version appears, so a single component can be updated and
 | pgvector (in the PostgreSQL image) | 0.8.7, built from the release source checked by SHA-256 |
 | SeaweedFS (Scale stack, `lake` profile) | 4.56 (Alpine), rebuilt with Alpine updates, S3 API on loopback |
 | Redis (Scale stack) | 8.12.0 (Alpine 3.23), rebuilt with Alpine updates, runs as `redis`, internal network only |
+| Ollama (`ollama` profile) | 0.40.22, internal network only; models are downloaded at first start |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
@@ -254,6 +293,7 @@ stack does not turn on).
 versions.env                 exact versions of every component
 stacks/lite/                 docker compose for the Lite stack
 stacks/scale/                docker compose for the Scale stack
+stacks/ollama-gpu.yml        NVIDIA GPU for the ollama profile (add with -f)
 images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 images/sink/                 qaechi-sink image built from PyPI
@@ -265,11 +305,12 @@ images/seaweedfs/            SeaweedFS object store for the lake profile
 scripts/batch-smoke.sh       a batch run over the lake: upload, run, report, Parquet, throughput
 scripts/crawl-smoke.sh       crawl the sample site, run it, check the page URLs, crawl again (304)
 sample-site/                 a static site for the sample-site profile and its crawl spec
-config/                      Tempo and Grafana provisioning
+config/                      Tempo and Grafana provisioning, and the ollama model download
 dashboards/                  Grafana dashboards (JSON, provisioned read-only)
 documents/                   sample input, mounted as the parser's source folder (scan.pdf: a scanned page)
 scripts/make-scan.py         draws documents/scan.pdf
 scripts/smoke.sh             end-to-end check used by CI
+scripts/ollama-smoke.sh      the ollama profile with a real model (manual workflow)
 scripts/loadtest.py          throughput and latency, Markdown output
 ```
 
