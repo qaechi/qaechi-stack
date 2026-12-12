@@ -5,6 +5,8 @@
 #
 # Published on loopback only: parser http://127.0.0.1:3100, Grafana http://127.0.0.1:3000.
 # VictoriaMetrics and Tempo stay on the internal network.
+#
+# Free local models: set COMPOSE_PROFILES=ollama and QAECHI_LLM_PROVIDER=ollama in .env.
 name: qaechi-lite
 
 services:
@@ -24,6 +26,17 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
+      # Model provider: openai (default) or ollama. With the ollama profile the server is the
+      # ollama service; without it, point QAECHI_OLLAMA_URL at an Ollama on the host.
+      QAECHI_LLM_PROVIDER: ${QAECHI_LLM_PROVIDER:-openai}
+      QAECHI_OLLAMA_URL: ${QAECHI_OLLAMA_URL:-http://ollama:11434}
+      QAECHI_OLLAMA_MAX_CTX: ${QAECHI_OLLAMA_MAX_CTX:-}
+      QAECHI_OLLAMA_CONCURRENCY: ${QAECHI_OLLAMA_CONCURRENCY:-1}
+      QAECHI_LLM_THINK: ${QAECHI_LLM_THINK:-off}
+      QAECHI_LLM_TIMEOUT_SECONDS: ${QAECHI_LLM_TIMEOUT_SECONDS:-120}
+      QAECHI_EMBEDDING_PROVIDER: ${QAECHI_EMBEDDING_PROVIDER:-}
+      QAECHI_EMBEDDING_MODEL: ${QAECHI_EMBEDDING_MODEL:-}
+      QAECHI_EMBEDDING_DIM: ${QAECHI_EMBEDDING_DIM:-}
       # No Redis here: the cache (when on) lives in this process's memory and the model rate
       # limit is enforced by this process alone. 0 = no limit.
       QAECHI_CACHE: ${QAECHI_CACHE:-off}
@@ -38,6 +51,9 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "10000"
     volumes:
       - ../../documents:/data:ro
+    # Lets QAECHI_OLLAMA_URL=http://host.docker.internal:11434 reach an Ollama on the host (Linux too).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:3100:3100"
     depends_on:
@@ -45,7 +61,44 @@ services:
         condition: service_healthy
       tempo:
         condition: service_started
+      ollama-init:
+        condition: service_completed_successfully
+        # Only with the ollama profile; without it this dependency is skipped.
+        required: false
     restart: unless-stopped
+
+  # Free local models (--profile ollama, or COMPOSE_PROFILES=ollama with QAECHI_LLM_PROVIDER=ollama).
+  # CPU by default; add -f stacks/ollama-gpu.yml for an NVIDIA GPU. Models stay in the volume.
+  ollama:
+    image: ${OLLAMA_IMAGE:?set in versions.env}
+    profiles: [ollama]
+    environment:
+      # One request at a time on the server: requests from every process share one GPU.
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Downloads the models once (the first start can take a while for an 18 GB model), then exits.
+  ollama-init:
+    image: ${OLLAMA_IMAGE:?set in versions.env}
+    profiles: [ollama]
+    entrypoint: ["/bin/sh", "/pull-models.sh"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      QAECHI_OLLAMA_MODELS: ${QAECHI_OLLAMA_MODELS:-${QAECHI_LLM_MODEL:-qwen3.8:27b}}
+    volumes:
+      - ../../config/ollama/pull-models.sh:/pull-models.sh:ro
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
 
   victoriametrics:
     build:
@@ -105,6 +158,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  ollama-models:
   vm-data:
   tempo-data:
   grafana-data:

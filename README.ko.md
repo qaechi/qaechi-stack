@@ -32,6 +32,7 @@ Grafana(<http://127.0.0.1:3000>, 사용자 `admin`)를 열면 **qaechi: parser o
 |---|---|
 | 처리량 | 기간 내 작업 수, 성공률, p95, 토큰 0개 작업 비율(파서 경로), 분당 작업 수 |
 | 지연 | 작업 p50, p95, 단계별 p95(fetch, load, chunk, extract, grade, save) |
+| 모델 호출 | 공급자와 모델별 분당 토큰 수, 호출 한 번의 p95 시간 |
 | 근거 품질 | 인용이 확인된 값의 비율, `null` 값, 원문에 없는 인용, 근거가 확인된 결과 비율 |
 | Trace | Tempo의 최근 작업. 하나를 열면 모든 단계가 span으로 보임 |
 
@@ -188,6 +189,42 @@ DB)의 성능을 잽니다. 결과 캐시가 켜져 있으면 첫 작업 이후�
 클러스터나 Amazon MSK 같은 관리형 서비스, 관리형 PostgreSQL, Amazon ElastiCache 같은 Redis 호환 관리형
 서비스를 쓰고 같은 환경 변수(`QAECHI_REDIS_URL`, TLS는 `rediss://`)로 연결하세요.
 
+## 무료 로컬 모델(Ollama)
+
+파서가 없는 문서는 모델이 읽습니다. `ollama` 프로필을 켜면 그 모델이 스택 안에서 돌기 때문에, 문서가
+네트워크 밖으로 나가지 않고 과금도 없습니다. `.env`에 다음을 더합니다.
+
+```bash
+COMPOSE_PROFILES=ollama          # 다른 프로필과 함께: COMPOSE_PROFILES=lake,ollama
+QAECHI_LLM_PROVIDER=ollama
+QAECHI_LLM_MODEL=qwen3.8:27b     # GPU 메모리에 맞게. 아래 "모델 선정" 참고
+```
+
+그다음 평소처럼 스택을 기동합니다. 처음 기동할 때는 파서보다 먼저 `ollama-init`이 모델을
+`ollama-models` 볼륨에 받습니다(`qwen3.8:27b`는 약 18GB). 이후 기동에서는 받아 둔 모델을 그대로 씁니다.
+모델이 답하는지는 `docker compose ... exec parser qaechi-parser doctor`로 확인합니다.
+
+| 설정 | 기본값 | 역할 |
+|---|---|---|
+| `QAECHI_OLLAMA_MODELS` | `QAECHI_LLM_MODEL` | 받을 모델. 쉼표로 구분. `QAECHI_EMBEDDING_PROVIDER=ollama`로 검색 기능을 쓰려면 `bge-m3`를 더합니다 |
+| `OLLAMA_NUM_PARALLEL` | `1` | Ollama 서버가 동시에 처리하는 요청 수. 모든 파서 프로세스와 worker가 나눠 씁니다 |
+| `QAECHI_OLLAMA_MAX_CTX` | 모델 최대치 | 요청할 최대 컨텍스트. 메모리가 부족하면 낮춥니다 |
+| `QAECHI_LLM_TIMEOUT_SECONDS` | `120` | CPU에서 큰 모델을 돌리면 올립니다 |
+
+- **GPU(NVIDIA)**: 스택 파일 뒤에 `-f stacks/ollama-gpu.yml`을 더합니다. 호스트에 NVIDIA Container
+  Toolkit이 있어야 합니다. 없으면 Ollama가 CPU로 돌고, 이때는 `gemma4:e4b` 같은 작은 모델만 알맞습니다.
+- **Mac, 또는 Ollama를 이미 설치한 경우**: Mac의 Docker Desktop은 컨테이너에 GPU를 넘기지 못합니다.
+  호스트에서 Ollama를 실행하고, 프로필은 끈 채 `QAECHI_OLLAMA_URL=http://host.docker.internal:11434`를
+  설정합니다.
+- **어떤 모델**: [모델 선정](https://qaechi.github.io/ko/models/)(GPU 메모리별, 2026-12-12 기준)과 파서의
+  [모델 설정](https://qaechi.github.io/qaechi-parser/latest/ko/models/)을 보세요.
+- 대시보드의 **Model calls** 행에 모델별 분당 토큰 수와 호출 한 번의 p95 시간이 나옵니다. 같은 문서로
+  무료 모델과 유료 모델을 비교할 수 있습니다.
+
+CI는 변경마다 두 스택을 프로필을 켠 채 렌더링해 확인합니다. 모델은 받지 않습니다. 수동 실행
+**Ollama smoke** 워크플로는 CPU 러너에서 작은 모델(`gemma4:e2b`)로 Lite를 기동해 문서 하나를 읽힙니다
+([`scripts/ollama-smoke.sh`](scripts/ollama-smoke.sh)).
+
 ## 스캔 문서(OCR)
 
 스캔한 PDF 쪽과 이미지 파일(PNG, JPEG, TIFF)에는 읽을 글자가 없습니다. `.env`에
@@ -216,7 +253,7 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 
 | 구성 요소 | 버전 |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras. `QAECHI_PARSER_IMAGE_VARIANT=ocr`이면 `ocr` extra와 Debian의 Tesseract) | 2.11.1 |
+| qaechi-parser (PyPI, `parse`, `html`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras. `QAECHI_PARSER_IMAGE_VARIANT=ocr`이면 `ocr` extra와 Debian의 Tesseract) | 2.12.0 |
 | qaechi-sink (PyPI, Scale 스택) | 1.6.0 |
 | qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extra, Scale 스택) | 0.5.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
@@ -228,6 +265,7 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 | pgvector (PostgreSQL 이미지 안) | 0.8.7. 릴리스 소스를 SHA-256으로 확인해 빌드 |
 | SeaweedFS (Scale 스택, `lake` 프로필) | 4.56 (Alpine), Alpine 업데이트로 다시 빌드, S3 API는 loopback만 |
 | Redis (Scale 스택) | 8.12.0 (Alpine 3.23), Alpine 업데이트로 다시 빌드, `redis` 사용자로 실행, 내부망 전용 |
+| Ollama (`ollama` 프로필) | 0.40.22, 내부망 전용. 모델은 처음 기동할 때 받음 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
@@ -242,6 +280,7 @@ Grafana 바이너리(OpenFGA, 이 스택에서 켜지 않는 권한 엔진에서
 versions.env                 모든 구성 요소의 정확한 버전
 stacks/lite/                 Lite 스택 docker compose
 stacks/scale/                Scale 스택 docker compose
+stacks/ollama-gpu.yml        ollama 프로필의 NVIDIA GPU 설정(-f로 추가)
 images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
@@ -253,11 +292,12 @@ images/seaweedfs/            lake 프로필의 SeaweedFS 객체 저장소
 scripts/batch-smoke.sh       레이크 위 배치 실행: 업로드, 실행, 리포트, Parquet, 처리율
 scripts/crawl-smoke.sh       예시 사이트 크롤링, 실행, 페이지 URL 확인, 다시 크롤링(304)
 sample-site/                 sample-site 프로필의 정적 사이트와 크롤링 설정
-config/                      Tempo, Grafana 설정
+config/                      Tempo, Grafana 설정, ollama 모델 받기 스크립트
 dashboards/                  Grafana 대시보드 (JSON, 읽기 전용으로 자동 등록)
 documents/                   샘플 입력, 파서의 소스 폴더로 연결 (scan.pdf: 스캔한 쪽)
 scripts/make-scan.py         documents/scan.pdf를 그림
 scripts/smoke.sh             CI가 쓰는 종단 간 점검
+scripts/ollama-smoke.sh      실제 모델로 ollama 프로필 점검(수동 워크플로)
 scripts/loadtest.py          처리량과 지연 측정, Markdown 출력
 ```
 
