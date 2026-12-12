@@ -255,7 +255,7 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 |---|---|
 | qaechi-parser (PyPI, `parse`, `html`, `llm`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras. `QAECHI_PARSER_IMAGE_VARIANT=ocr`이면 `ocr` extra와 Debian의 Tesseract) | 2.12.0 |
 | qaechi-sink (PyPI, Scale 스택) | 1.6.0 |
-| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extra, Scale 스택) | 0.5.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extra, Scale 스택) | 0.6.0 |
 | Python 베이스 이미지 | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.1 (내부망 전용) |

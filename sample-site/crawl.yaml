@@ -6,6 +6,12 @@ scope:
   maxDepth: 3
   maxPages: 100
 attachments: [.csv, .pdf, .xlsx, .docx, .hwpx]
+# The board opens posts with fn_view('...') instead of links. Its attachment is served from
+# /cmm/fms/FileDown.do?atchFileId=..., a download URL without an extension that the default
+# `downloads` patterns catch; the kind (HWPX) comes from the file itself.
+links:
+  - match: "fn_view\\('([0-9-]+)'\\)"
+    url: "/notices/{1}.html"
 defaults:
   docType: page
 rules:
