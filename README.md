@@ -264,9 +264,9 @@ component when a newer version appears, so a single component can be updated and
 
 | Component | Version |
 |---|---|
-| qaechi-parser (PyPI, `parse`, `html`, `llm`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras; `ocr` and Debian's Tesseract with `QAECHI_PARSER_IMAGE_VARIANT=ocr`) | 2.12.0 |
+| qaechi-parser (PyPI, `parse`, `html`, `llm`, `server`, `otel`, `kafka`, `postgres`, `redis`, `s3` extras; `ocr` and Debian's Tesseract with `QAECHI_PARSER_IMAGE_VARIANT=ocr`) | 2.12.1 |
 | qaechi-sink (PyPI, Scale stack) | 1.6.0 |
-| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extras, Scale stack) | 0.6.0 |
+| qaechi-batch (PyPI, `server`, `s3`, `otel`, `crawl` extras, Scale stack) | 0.6.1 |
 | Python base image | 3.13.18-slim |
 | VictoriaMetrics | v1.157.0 |
 | Grafana Tempo | 3.1.2 (internal network only) |
