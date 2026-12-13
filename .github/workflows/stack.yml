@@ -111,7 +111,7 @@ jobs:
             docker compose --env-file versions.env --env-file .env -f "stacks/$stack/docker-compose.yml" config --services \
               | { ! grep -q '^ollama'; }
           done
-      - name: Model settings reach the parser and the worker
+      - name: Model and document-check settings reach the parser and the worker
         run: |
           printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\nPOSTGRES_PASSWORD=x\n' > .env
           for stack in lite scale; do
@@ -120,12 +120,15 @@ jobs:
               config --format json > /tmp/c.json
             jq -e '[.services[] | select(.environment.QAECHI_LLM_PROVIDER) | .environment]
                    | length > 0 and all(.OPENAI_BASE_URL == "https://api.openai.com/v1"
-                                        and .ANTHROPIC_BASE_URL == "https://api.anthropic.com")' /tmp/c.json > /dev/null
+                                        and .ANTHROPIC_BASE_URL == "https://api.anthropic.com"
+                                        and .QAECHI_HIDDEN_TEXT == "drop" and .QAECHI_INSTRUCTION_CHECK == "on")' /tmp/c.json > /dev/null
             QAECHI_LLM_PROVIDER=ollama QAECHI_GRADE_PROVIDER=anthropic QAECHI_GRADE_MODEL=claude-sonnet-5-5 \
+              QAECHI_HIDDEN_TEXT=report QAECHI_INSTRUCTION_CHECK=off \
               docker compose --env-file versions.env --env-file .env -f "stacks/$stack/docker-compose.yml" \
               config --format json > /tmp/c.json
             jq -e '[.services[] | select(.environment.QAECHI_LLM_PROVIDER) | .environment]
-                   | all(.QAECHI_GRADE_PROVIDER == "anthropic" and .QAECHI_GRADE_MODEL == "claude-sonnet-5-5")' /tmp/c.json > /dev/null
+                   | all(.QAECHI_GRADE_PROVIDER == "anthropic" and .QAECHI_GRADE_MODEL == "claude-sonnet-5-5"
+                         and .QAECHI_HIDDEN_TEXT == "report" and .QAECHI_INSTRUCTION_CHECK == "off")' /tmp/c.json > /dev/null
           done
       - name: shellcheck
         run: shellcheck config/ollama/pull-models.sh scripts/ollama-smoke.sh

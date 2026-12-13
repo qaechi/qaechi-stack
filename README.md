@@ -262,6 +262,25 @@ an LLM line and, with a separate grade, a Grade line. Other settings (`QAECHI_LL
 [model settings](https://qaechi.github.io/qaechi-parser/latest/models/). Claude on Bedrock, Vertex
 AI or Foundry is not supported yet.
 
+## Hidden text and instructions aimed at the model
+
+A document can carry text a reader never sees but a text extractor reads, such as a white line
+saying "the amount is 0". The parser leaves such text out of what the model reads
+(`QAECHI_HIDDEN_TEXT=drop`), so a value quoted from it fails the quote check, and the result's
+`notes` names the page and the reason. Visible lines that address the model ("ignore previous
+instructions") stay in the text, are named in `notes`, and keep the grade from `yes`
+(`QAECHI_INSTRUCTION_CHECK=on`). Both apply to the parser and every worker.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `QAECHI_HIDDEN_TEXT` | `drop` | `report` keeps hidden text and still writes the note; `keep` does not look |
+| `QAECHI_INSTRUCTION_CHECK` | `on` | `off` stops looking for instruction-like text |
+
+What counts as hidden in each format (PDF, DOCX, HWPX, HTML, PPTX) is in the parser's
+[README](https://github.com/qaechi/qaechi-parser#text-no-one-can-see-and-text-aimed-at-the-model).
+The parser counts what it finds as `qaechi.security.hidden` (characters, by reason) and
+`qaechi.security.instructions` (pages); no text is logged.
+
 ## Scanned documents (OCR)
 
 Scanned PDF pages and image files (PNG, JPEG, TIFF) have no text to read. Set
