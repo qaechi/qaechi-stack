@@ -1,7 +1,7 @@
 # qaechi-parser service from PyPI, with the HTTP server, OpenTelemetry, Kafka, PostgreSQL, Redis
 # and S3 extras, `html` for better main-content detection in web pages, and `llm` (LangChain,
-# LangGraph) so documents without a parser reach an OpenAI-compatible API when OPENAI_API_KEY is
-# set. Ollama (QAECHI_LLM_PROVIDER=ollama) needs only httpx, which `parse` brings.
+# LangGraph, the Anthropic SDK) so documents without a parser reach a model: an OpenAI-compatible
+# API, Claude or Azure OpenAI (QAECHI_LLM_PROVIDER). Ollama needs only httpx, which `parse` brings.
 # QAECHI_PARSER_IMAGE_VARIANT=ocr adds Tesseract with Korean and English data and the `ocr`
 # extra, and turns OCR on (QAECHI_OCR=tesseract) for scanned PDF pages and image files. Empty:
 # no OCR, a smaller image with fewer packages to scan.
