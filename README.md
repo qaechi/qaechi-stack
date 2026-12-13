@@ -234,6 +234,34 @@ CI renders both stacks with the profile on every change, without downloading a m
 **Ollama smoke** workflow starts Lite with a small model (`gemma4:e2b`) on a CPU runner and reads a
 document with it ([`scripts/ollama-smoke.sh`](scripts/ollama-smoke.sh)).
 
+## Paid models (Claude, Azure OpenAI)
+
+For contracts, finance or public-sector work that needs more accuracy than a local model gives,
+point the stack at a paid model. Add one of these to `.env` and start the stack again:
+
+```bash
+# Claude
+QAECHI_LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=...
+QAECHI_LLM_MODEL=claude-sonnet-5-5   # default: claude-opus-5-5
+
+# Azure OpenAI
+QAECHI_LLM_PROVIDER=azure
+AZURE_OPENAI_ENDPOINT=https://my-resource.openai.azure.com
+AZURE_OPENAI_API_KEY=...
+OPENAI_API_VERSION=2025-04-01-preview
+QAECHI_LLM_MODEL=extract-prod        # the deployment name
+```
+
+To keep extraction local and free and send only the grade (the groundedness check) to a paid
+model, keep the Ollama settings above and add `QAECHI_GRADE_PROVIDER=anthropic` and
+`QAECHI_GRADE_MODEL=claude-sonnet-5-5`. The grade model reads each document's text, so it needs
+the same data agreement as extraction. `docker compose ... exec parser qaechi-parser doctor` shows
+an LLM line and, with a separate grade, a Grade line. Other settings (`QAECHI_LLM_EFFORT`,
+`QAECHI_LLM_MAX_TOKENS`, `ANTHROPIC_BASE_URL`) are described in the parser's
+[model settings](https://qaechi.github.io/qaechi-parser/latest/models/). Claude on Bedrock, Vertex
+AI or Foundry is not supported yet.
+
 ## Scanned documents (OCR)
 
 Scanned PDF pages and image files (PNG, JPEG, TIFF) have no text to read. Set

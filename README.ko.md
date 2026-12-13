@@ -225,6 +225,33 @@ CI는 변경마다 두 스택을 프로필을 켠 채 렌더링해 확인합니�
 **Ollama smoke** 워크플로는 CPU 러너에서 작은 모델(`gemma4:e2b`)로 Lite를 기동해 문서 하나를 읽힙니다
 ([`scripts/ollama-smoke.sh`](scripts/ollama-smoke.sh)).
 
+## 유료 모델(Claude, Azure OpenAI)
+
+계약, 금융, 공공 업무처럼 로컬 모델보다 정확도가 더 필요하면 스택을 유료 모델에 연결합니다.
+`.env`에 다음 중 하나를 더하고 스택을 다시 기동합니다.
+
+```bash
+# Claude
+QAECHI_LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=...
+QAECHI_LLM_MODEL=claude-sonnet-5-5   # 기본값: claude-opus-5-5
+
+# Azure OpenAI
+QAECHI_LLM_PROVIDER=azure
+AZURE_OPENAI_ENDPOINT=https://my-resource.openai.azure.com
+AZURE_OPENAI_API_KEY=...
+OPENAI_API_VERSION=2025-04-01-preview
+QAECHI_LLM_MODEL=extract-prod        # 배포 이름
+```
+
+추출은 로컬 무료 모델로 두고 판정(근거 일치 확인)만 유료 모델로 보내려면, 위 Ollama 설정에
+`QAECHI_GRADE_PROVIDER=anthropic`과 `QAECHI_GRADE_MODEL=claude-sonnet-5-5`를 더합니다. 판정 모델도
+문서 원문을 읽으므로 추출과 같은 데이터 약정이 필요합니다. `docker compose ... exec parser qaechi-parser doctor`를
+실행하면 LLM 줄이 나오고, 판정을 분리했으면 Grade 줄도 나옵니다. 그 밖의 설정(`QAECHI_LLM_EFFORT`,
+`QAECHI_LLM_MAX_TOKENS`, `ANTHROPIC_BASE_URL`)은 파서의
+[모델 설정](https://qaechi.github.io/qaechi-parser/latest/ko/models/)을 보세요. Bedrock, Vertex AI,
+Foundry의 Claude는 아직 지원하지 않습니다.
+
 ## 스캔 문서(OCR)
 
 스캔한 PDF 쪽과 이미지 파일(PNG, JPEG, TIFF)에는 읽을 글자가 없습니다. `.env`에

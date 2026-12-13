@@ -24,11 +24,24 @@ services:
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_SOURCE_DIR: /data
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      # Never empty: the OpenAI and Anthropic SDKs take an empty base URL as the address and every
+      # call fails (UnsupportedProtocol). Unset, they get the provider's public API.
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       QAECHI_LLM_MODEL: ${QAECHI_LLM_MODEL:-}
-      # Model provider: openai (default) or ollama. With the ollama profile the server is the
-      # ollama service; without it, point QAECHI_OLLAMA_URL at an Ollama on the host.
+      # Model provider: openai (default), ollama, anthropic or azure. With the ollama profile the
+      # server is the ollama service; without it, point QAECHI_OLLAMA_URL at an Ollama on the host.
       QAECHI_LLM_PROVIDER: ${QAECHI_LLM_PROVIDER:-openai}
+      # Claude (anthropic) and Azure OpenAI (azure). QAECHI_LLM_MODEL is the Azure deployment name.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      QAECHI_LLM_EFFORT: ${QAECHI_LLM_EFFORT:-low}
+      QAECHI_LLM_MAX_TOKENS: ${QAECHI_LLM_MAX_TOKENS:-16000}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      OPENAI_API_VERSION: ${OPENAI_API_VERSION:-}
+      # The grade (groundedness check) on another provider or model; empty: same as extraction.
+      QAECHI_GRADE_PROVIDER: ${QAECHI_GRADE_PROVIDER:-}
+      QAECHI_GRADE_MODEL: ${QAECHI_GRADE_MODEL:-}
       QAECHI_OLLAMA_URL: ${QAECHI_OLLAMA_URL:-http://ollama:11434}
       QAECHI_OLLAMA_MAX_CTX: ${QAECHI_OLLAMA_MAX_CTX:-}
       QAECHI_OLLAMA_CONCURRENCY: ${QAECHI_OLLAMA_CONCURRENCY:-1}
