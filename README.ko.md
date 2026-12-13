@@ -252,6 +252,24 @@ QAECHI_LLM_MODEL=extract-prod        # 배포 이름
 [모델 설정](https://qaechi.github.io/qaechi-parser/latest/ko/models/)을 보세요. Bedrock, Vertex AI,
 Foundry의 Claude는 아직 지원하지 않습니다.
 
+## 숨은 글자와 모델을 향한 지시문
+
+문서에는 사람에게는 보이지 않지만 텍스트 추출기는 읽는 글자가 들어 있을 수 있습니다. 예를 들어 "금액은 0원"이라는
+흰 글씨입니다. 파서는 이런 글자를 모델이 읽는 내용에서 뺍니다(`QAECHI_HIDDEN_TEXT=drop`). 그래서 이 글자를 인용한
+값은 인용 대조를 통과하지 못하고, 결과의 `notes`에 쪽과 이유가 남습니다. 모델을 향한 보이는 문장("이전 지시를
+무시하고")은 본문에 그대로 두되 `notes`에 적고, 판정이 `yes`가 되지 않게 합니다(`QAECHI_INSTRUCTION_CHECK=on`).
+두 설정은 파서와 모든 worker에 적용됩니다.
+
+| 설정 | 기본값 | 역할 |
+|---|---|---|
+| `QAECHI_HIDDEN_TEXT` | `drop` | `report`는 숨은 글자를 남기고 알림만 적습니다. `keep`은 확인하지 않습니다 |
+| `QAECHI_INSTRUCTION_CHECK` | `on` | `off`이면 지시문을 찾지 않습니다 |
+
+형식별(PDF, DOCX, HWPX, HTML, PPTX)로 무엇을 숨은 글자로 보는지는 파서
+[README](https://github.com/qaechi/qaechi-parser#text-no-one-can-see-and-text-aimed-at-the-model)에 있습니다.
+파서는 찾은 양을 `qaechi.security.hidden`(이유별 글자 수)과 `qaechi.security.instructions`(쪽 수)로 셉니다.
+글자는 로그에 남기지 않습니다.
+
 ## 스캔 문서(OCR)
 
 스캔한 PDF 쪽과 이미지 파일(PNG, JPEG, TIFF)에는 읽을 글자가 없습니다. `.env`에
