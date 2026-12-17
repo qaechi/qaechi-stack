@@ -65,3 +65,84 @@ vulnerabilities:
       a local user able to start such a program with chosen environment variables. The container
       runs only the Ollama server, has no published ports and is reachable only from the stack's
       network.
+
+  # Go standard library and golang.org/x/net, published 2026-12-10. Fixed in Go 1.27.5 and 1.26.12
+  # (2026-12-08) and x/net 0.64.0. Reviewed 2026-12-17 against the newest releases, not only the
+  # versions used here: Grafana 13.4.0 and 13.3.3, Tempo 3.1.2, VictoriaMetrics 1.158.0 and Ollama
+  # 0.40.23 have neither fix. SeaweedFS 4.58 is built with Go 1.27.5 and lacks only x/net 0.64.0.
+  # Grafana and VictoriaMetrics use Go 1.27.5 on their main branch. All are denial of service except
+  # CVE-2026-97053.
+  - id: CVE-2026-97044
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/bin/weed"
+      - "usr/bin/ollama"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      net/http and x/net/idna, CPU use while converting an overlong host name. It is reached through
+      the host of an outgoing request; these servers call addresses set in this repository or .env.
+  - id: CVE-2026-97047
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/bin/weed"
+      - "usr/bin/ollama"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      net/http and x/net/http2, CPU use when a reverse proxy forwards very many trailers from a
+      malicious backend. The only backends here are the stack's own services.
+  - id: CVE-2026-97048
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/bin/ollama"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      mime/multipart and net/http, memory use from a crafted Content-Type or Content-Disposition
+      header. Needs a client that reaches the server: the stack's network, or the host itself for
+      Grafana, which is published on loopback.
+  - id: CVE-2026-97049
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/bin/ollama"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      mime/multipart, memory use from long Content-Disposition headers in form uploads. Same reach
+      as CVE-2026-97048.
+  - id: CVE-2026-97050
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      encoding/json (Go 1.27 only), memory use from many decoding errors in crafted input. Same
+      reach as CVE-2026-97048.
+  - id: CVE-2026-97053
+    paths:
+      - "tempo"
+      - "victoria-metrics-prod"
+      - "usr/bin/ollama"
+      - "usr/share/grafana/bin/grafana"
+      - "usr/share/grafana/data/plugins-bundled/prometheus/**"
+      - "usr/share/grafana/data/plugins-bundled/tempo/**"
+    expired_at: 2027-01-15
+    statement: >-
+      net/http, an https:// proxy could read HTTPS requests sent to a host after a plain HTTP request
+      to the same host. This stack sets no proxy for these containers.

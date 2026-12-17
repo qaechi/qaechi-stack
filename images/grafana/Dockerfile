@@ -10,8 +10,8 @@ USER root
 RUN set -eu; \
     apk upgrade --no-cache; \
     cd /usr/share/grafana/data/plugins-bundled; \
-    for p in grafana-postgresql-datasource grafana-pyroscope-datasource jaeger loki mssql mysql \
-             opentsdb; do \
+    for p in cloudwatch elasticsearch grafana-postgresql-datasource grafana-pyroscope-datasource \
+             influxdb jaeger loki mssql mysql opentsdb stackdriver zipkin; do \
       rm -rf "$p"; \
     done; \
     test -d prometheus && test -d tempo; ls
