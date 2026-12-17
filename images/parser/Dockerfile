@@ -2,6 +2,7 @@
 # and S3 extras, `html` for better main-content detection in web pages, and `llm` (LangChain,
 # LangGraph, the Anthropic SDK) so documents without a parser reach a model: an OpenAI-compatible
 # API, Claude or Azure OpenAI (QAECHI_LLM_PROVIDER). Ollama needs only httpx, which `parse` brings.
+# `security` replaces ID numbers before a model call (QAECHI_MASK_FOR_MODEL).
 # QAECHI_PARSER_IMAGE_VARIANT=ocr adds Tesseract with Korean and English data and the `ocr`
 # extra, and turns OCR on (QAECHI_OCR=tesseract) for scanned PDF pages and image files. Empty:
 # no OCR, a smaller image with fewer packages to scan.
@@ -13,7 +14,7 @@ ARG QAECHI_PARSER_IMAGE_VARIANT=
 # Installers are removed at the end: the service never installs anything at runtime, and pip
 # vendors an old copy of setuptools' pkg_resources that scanners report.
 RUN test -n "$QAECHI_PARSER_VERSION" \
- && extras=parse,html,llm,server,otel,kafka,postgres,redis,s3 \
+ && extras=parse,html,llm,security,server,otel,kafka,postgres,redis,s3 \
  && case "$QAECHI_PARSER_IMAGE_VARIANT" in "") ;; ocr) extras="$extras,ocr" ;; \
       *) echo "unknown QAECHI_PARSER_IMAGE_VARIANT=$QAECHI_PARSER_IMAGE_VARIANT (use ocr or leave it empty)"; exit 1 ;; esac \
  && apt-get update && apt-get upgrade -y --no-install-recommends \

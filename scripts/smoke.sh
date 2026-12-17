@@ -208,36 +208,43 @@ fi
 
 echo "== Grafana"
 g() { curl -fsS -u "admin:$GPASS" "http://127.0.0.1:3000$1"; }
-g /api/dashboards/uid/qaechi-overview | python3 -c 'import sys,json;d=json.load(sys.stdin)["dashboard"];print("dashboard:",d["title"],len(d["panels"]),"panels")'
-if [ "$STACK" = scale ]; then
-  # Every query of the batch dashboard runs through Grafana's data source: a typo in a metric
-  # name or PromQL fails here, and the panels the smoke batch run feeds must have data.
-  # Rate panels need two samples older than VictoriaMetrics' 30 s query latency offset, so the
-  # data check waits up to a minute after the batch run.
-  g /api/dashboards/uid/qaechi-batch | GPASS="$GPASS" python3 -c '
+# Every query of a dashboard runs through Grafana's data source: a typo in a metric name or PromQL
+# fails here. The panels named after the dashboard must have data.
+check_dashboard() {   # $1: dashboard uid, then panel titles that must have data
+  g "/api/dashboards/uid/$1" | GPASS="$GPASS" python3 -c '
 import json, os, sys, time, urllib.parse, urllib.request, base64
 d = json.load(sys.stdin)["dashboard"]
+need = set(sys.argv[1:])
 auth = "Basic " + base64.b64encode(("admin:" + os.environ["GPASS"]).encode()).decode()
 def query(expr):
-    expr = expr.replace("$__range", "1h").replace("$__rate_interval", "5m")
+    expr = expr.replace("$__range", "1h").replace("$__rate_interval", "5m").replace("$__interval", "1m")
+    for var in d.get("templating", {}).get("list", []):
+        expr = expr.replace("$" + var["name"], ".*")
     url = ("http://127.0.0.1:3000/api/datasources/proxy/uid/qaechi-metrics/api/v1/query?query="
            + urllib.parse.quote(expr))
     req = urllib.request.Request(url, headers={"Authorization": auth})
     r = json.load(urllib.request.urlopen(req))
     assert r["status"] == "success", (expr, r)
     return r["data"]["result"]
-targets = [(p["title"], t["expr"]) for p in d["panels"] for t in p.get("targets", [])]
+# Trace panels have no "expr".
+targets = [(p["title"], t["expr"]) for p in d["panels"] for t in p.get("targets", []) if "expr" in t]
+assert need <= {t for t, _ in targets}, f"no such panel: {need}"
 for _, expr in targets:
     query(expr)
 print("dashboard:", d["title"], len(d["panels"]), "panels,", len(targets), "queries OK")
-need = {"Runs finished", "Results per minute by outcome", "Documents per minute", "Written"}
+# Rate panels need two samples older than the 30 s query latency offset of VictoriaMetrics, so
+# this waits up to a minute after the last job.
 for _ in range(15):
     empty = sorted({t for t, e in targets if t in need and not query(e)})
     if not empty:
         break
     time.sleep(5)
 print("panels with data:", ", ".join(sorted(need)))
-assert not empty, f"no data for: {empty}"'
+assert not empty, f"no data for: {empty}"' "${@:2}"
+}
+check_dashboard qaechi-overview "Jobs in range"
+if [ "$STACK" = scale ]; then
+  check_dashboard qaechi-batch "Runs finished" "Results per minute by outcome" "Documents per minute" "Written"
 fi
 for ds in qaechi-metrics qaechi-traces; do
   g "/api/datasources/uid/$ds/health" | python3 -c 'import sys,json;d=json.load(sys.stdin);print("datasource",sys.argv[1],d.get("status"));assert d.get("status")=="OK"' "$ds"

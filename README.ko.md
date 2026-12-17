@@ -270,6 +270,24 @@ Foundry의 Claude는 아직 지원하지 않습니다.
 파서는 찾은 양을 `qaechi.security.hidden`(이유별 글자 수)과 `qaechi.security.instructions`(쪽 수)로 셉니다.
 글자는 로그에 남기지 않습니다.
 
+## 식별번호와 외부 모델
+
+`.env`에 `QAECHI_MASK_FOR_MODEL=external`을 넣으면 Claude, OpenAI, Azure OpenAI처럼 공개 주소에 있는 모델로 글자를
+보내기 전에 식별번호를 바꿉니다. 모델은 사업자등록번호 대신 `[BRN#1]`을 읽고, 파서는 답에서 원래 번호로 되돌린 뒤
+인용을 대조합니다. 추출, 판정, 임베딩은 따로 판단합니다. 추출은 로컬 모델이고 판정만 Claude이면 판정에 보내는
+글자만 바꿉니다. 이 설정은 파서와 모든 worker에 적용됩니다.
+
+| 설정 | 기본값 | 역할 |
+|---|---|---|
+| `QAECHI_MASK_FOR_MODEL` | `off` | `external`은 공개 주소로 가는 호출에, `always`는 로컬 모델 호출에도 적용합니다 |
+| `QAECHI_MASK_KINDS` | `rrn,frn,brn,crn,card,account,passport,license,secret` | 바꿀 종류입니다. `phone`과 `email`을 추가할 수 있습니다 |
+
+이름과 주소는 바꾸지 않습니다. 결과와 데이터베이스에는 전과 같이 원래 번호가 저장됩니다. 자세한 내용은 파서
+[README](https://github.com/qaechi/qaechi-parser#id-numbers-and-external-models)에 있습니다.
+
+대시보드의 **Security** 행은 숨은 글자 수, 지시문이 있는 쪽 수, 바꾼 식별번호 수를 보여 줍니다. 근거 벡터(`vectors`
+프로필)는 qaechi-sink가 만들며 이 설정을 쓰지 않습니다. `QAECHI_SINK_EMBEDDING_URL`에는 원문이 그대로 전달됩니다.
+
 ## 스캔 문서(OCR)
 
 스캔한 PDF 쪽과 이미지 파일(PNG, JPEG, TIFF)에는 읽을 글자가 없습니다. `.env`에

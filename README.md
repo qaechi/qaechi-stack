@@ -281,6 +281,26 @@ What counts as hidden in each format (PDF, DOCX, HWPX, HTML, PPTX) is in the par
 The parser counts what it finds as `qaechi.security.hidden` (characters, by reason) and
 `qaechi.security.instructions` (pages); no text is logged.
 
+## ID numbers and external models
+
+With `QAECHI_MASK_FOR_MODEL=external` in `.env`, ID numbers are replaced before text goes to a model
+at a public address, such as Claude, OpenAI or Azure OpenAI. The model reads `[BRN#1]` instead of the
+business registration number, and the parser puts the number back into the answer before it checks the
+quote. Extraction, grading and embeddings are decided one by one: with local extraction and a Claude
+grade, only the grade is covered. The setting applies to the parser and every worker.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `QAECHI_MASK_FOR_MODEL` | `off` | `external` covers calls to a public address; `always` covers local models too |
+| `QAECHI_MASK_KINDS` | `rrn,frn,brn,crn,card,account,passport,license,secret` | What is replaced; add `phone` and `email` here |
+
+Names and addresses are not covered. Results and the database hold the real numbers as before. The
+details are in the parser's [README](https://github.com/qaechi/qaechi-parser#id-numbers-and-external-models).
+
+The **Security** row of the dashboard shows hidden characters, pages with instruction-like text and ID
+numbers replaced, as counts only. Evidence vectors (`vectors` profile) are made by qaechi-sink, which
+does not use this setting: `QAECHI_SINK_EMBEDDING_URL` receives the text as it is.
+
 ## Scanned documents (OCR)
 
 Scanned PDF pages and image files (PNG, JPEG, TIFF) have no text to read. Set
