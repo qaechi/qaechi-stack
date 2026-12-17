@@ -991,13 +991,291 @@
       }
     },
     {
+      "id": 36,
+      "type": "row",
+      "title": "Security",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 37,
+      "type": "stat",
+      "title": "Hidden characters found",
+      "description": "Characters no one can see (white, tiny, off the page). Left out of what the model reads with QAECHI_HIDDEN_TEXT=drop, only counted with report.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum(increase_pure(qaechi_security_hidden_total[$__range])) or vector(0)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 38,
+      "type": "stat",
+      "title": "Pages with instruction-like text",
+      "description": "Pages whose visible text addresses the model. The text stays; the grade cannot be yes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 47,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum(increase_pure(qaechi_security_instructions_total[$__range])) or vector(0)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 39,
+      "type": "stat",
+      "title": "ID numbers replaced",
+      "description": "ID numbers replaced before a model call, distinct per document. 0 while QAECHI_MASK_FOR_MODEL is off.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 47,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum(increase_pure(qaechi_security_masked_total{stage=\"model\"}[$__range])) or vector(0)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Hidden characters by reason",
+      "description": "Characters no one can see (white, tiny, off the page). Left out of what the model reads with QAECHI_HIDDEN_TEXT=drop, only counted with report.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum by (reason) (increase_pure(qaechi_security_hidden_total[$__interval]))",
+          "legendFormat": "{{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 41,
+      "type": "timeseries",
+      "title": "ID numbers replaced by kind",
+      "description": "ID numbers replaced before a model call, distinct per document. 0 while QAECHI_MASK_FOR_MODEL is off.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum by (kind) (increase_pure(qaechi_security_masked_total{stage=\"model\"}[$__interval]))",
+          "legendFormat": "{{kind}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 18,
       "type": "row",
       "title": "Traces",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 60,
         "w": 24,
         "h": 1
       },
@@ -1013,7 +1291,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 61,
         "w": 24,
         "h": 9
       },
@@ -1037,7 +1315,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 70,
         "w": 24,
         "h": 1
       },
@@ -1054,7 +1332,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 71,
         "w": 6,
         "h": 5
       },
@@ -1109,7 +1387,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 57,
+        "y": 71,
         "w": 6,
         "h": 5
       },
@@ -1164,7 +1442,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 57,
+        "y": 71,
         "w": 6,
         "h": 5
       },
@@ -1223,7 +1501,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 57,
+        "y": 71,
         "w": 6,
         "h": 5
       },
@@ -1281,7 +1559,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 76,
         "w": 24,
         "h": 8
       },
@@ -1323,7 +1601,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 84,
         "w": 24,
         "h": 1
       },
@@ -1341,7 +1619,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 71,
+        "y": 85,
         "w": 6,
         "h": 5
       },
@@ -1396,7 +1674,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 71,
+        "y": 85,
         "w": 6,
         "h": 5
       },
@@ -1451,7 +1729,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 71,
+        "y": 85,
         "w": 6,
         "h": 5
       },
@@ -1506,7 +1784,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 71,
+        "y": 85,
         "w": 6,
         "h": 5
       },
@@ -1560,7 +1838,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1614,7 +1892,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 76,
+        "y": 90,
         "w": 12,
         "h": 8
       },
