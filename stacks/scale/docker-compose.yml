@@ -62,6 +62,7 @@ x-parser-env: &parser-env
   # external (a model at a public address) or always. Empty kinds: the parser's default list.
   QAECHI_MASK_FOR_MODEL: ${QAECHI_MASK_FOR_MODEL:-off}
   QAECHI_MASK_KINDS: ${QAECHI_MASK_KINDS:-}
+  QAECHI_MASK_OUTPUT: ${QAECHI_MASK_OUTPUT:-}
   QAECHI_OLLAMA_URL: ${QAECHI_OLLAMA_URL:-http://ollama:11434}
   QAECHI_OLLAMA_MAX_CTX: ${QAECHI_OLLAMA_MAX_CTX:-}
   QAECHI_OLLAMA_CONCURRENCY: ${QAECHI_OLLAMA_CONCURRENCY:-1}

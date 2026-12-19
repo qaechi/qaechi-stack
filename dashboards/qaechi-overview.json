@@ -1015,7 +1015,7 @@
       "gridPos": {
         "x": 0,
         "y": 47,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "targets": [
@@ -1068,9 +1068,9 @@
         "uid": "qaechi-metrics"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 47,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "targets": [
@@ -1123,9 +1123,9 @@
         "uid": "qaechi-metrics"
       },
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 47,
-        "w": 8,
+        "w": 6,
         "h": 5
       },
       "targets": [
@@ -1136,6 +1136,61 @@
             "uid": "qaechi-metrics"
           },
           "expr": "sum(increase_pure(qaechi_security_masked_total{stage=\"model\"}[$__range])) or vector(0)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 42,
+      "type": "stat",
+      "title": "ID numbers covered in stored results",
+      "description": "ID numbers covered in stored quotes and sensitive values, distinct per document. 0 while QAECHI_MASK_OUTPUT is empty and no field is marked sensitive.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "qaechi-metrics"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 47,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "qaechi-metrics"
+          },
+          "expr": "sum(increase_pure(qaechi_security_masked_total{stage=\"output\"}[$__range])) or vector(0)",
           "instant": true
         }
       ],
@@ -1221,8 +1276,8 @@
     {
       "id": 41,
       "type": "timeseries",
-      "title": "ID numbers replaced by kind",
-      "description": "ID numbers replaced before a model call, distinct per document. 0 while QAECHI_MASK_FOR_MODEL is off.",
+      "title": "ID numbers covered by kind",
+      "description": "Before a model call (model) and in stored results (output), distinct per document.",
       "datasource": {
         "type": "prometheus",
         "uid": "qaechi-metrics"
@@ -1240,8 +1295,8 @@
             "type": "prometheus",
             "uid": "qaechi-metrics"
           },
-          "expr": "sum by (kind) (increase_pure(qaechi_security_masked_total{stage=\"model\"}[$__interval]))",
-          "legendFormat": "{{kind}}"
+          "expr": "sum by (stage, kind) (increase_pure(qaechi_security_masked_total[$__interval]))",
+          "legendFormat": "{{stage}} {{kind}}"
         }
       ],
       "fieldConfig": {
