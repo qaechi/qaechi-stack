@@ -281,11 +281,15 @@ Foundry의 Claude는 아직 지원하지 않습니다.
 |---|---|---|
 | `QAECHI_MASK_FOR_MODEL` | `off` | `external`은 공개 주소로 가는 호출에, `always`는 로컬 모델 호출에도 적용합니다 |
 | `QAECHI_MASK_KINDS` | `rrn,frn,brn,crn,card,account,passport,license,secret` | 바꿀 종류입니다. `phone`과 `email`을 추가할 수 있습니다 |
+| `QAECHI_MASK_OUTPUT` | 비어 있음 | 저장하는 인용에서 가릴 종류입니다(`900101-1******`). `default`는 위 목록입니다. 파서 2.16 필요 |
 
-이름과 주소는 바꾸지 않습니다. 결과와 데이터베이스에는 전과 같이 원래 번호가 저장됩니다. 자세한 내용은 파서
-[README](https://github.com/qaechi/qaechi-parser#id-numbers-and-external-models)에 있습니다.
+이름과 주소는 바꾸지 않습니다. `QAECHI_MASK_OUTPUT`이 없으면 결과, 캐시, sink 테이블에 원래 번호가 저장됩니다.
+설정하면 파서가 결과를 캐시와 저장소에 넣기 전에 인용을 가리므로 sink도 가린 인용을 씁니다. 요청에서 필드를
+`sensitive`로 표시하지 않으면 값은 그대로 둡니다. 이미 저장된 결과의 번호는 남아 있습니다. 자세한 내용은 파서
+[README](https://github.com/qaechi/qaechi-parser#id-numbers-in-stored-results)에 있습니다.
 
-대시보드의 **Security** 행은 숨은 글자 수, 지시문이 있는 쪽 수, 바꾼 식별번호 수를 보여 줍니다. 근거 벡터(`vectors`
+대시보드의 **Security** 행은 숨은 글자 수, 지시문이 있는 쪽 수, 모델 호출 전에 바꾼 식별번호 수, 저장한 결과에서
+가린 식별번호 수를 보여 줍니다. 근거 벡터(`vectors`
 프로필)는 qaechi-sink가 만들며 이 설정을 쓰지 않습니다. `QAECHI_SINK_EMBEDDING_URL`에는 원문이 그대로 전달됩니다.
 
 ## 스캔 문서(OCR)

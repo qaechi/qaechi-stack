@@ -293,12 +293,16 @@ grade, only the grade is covered. The setting applies to the parser and every wo
 |---|---|---|
 | `QAECHI_MASK_FOR_MODEL` | `off` | `external` covers calls to a public address; `always` covers local models too |
 | `QAECHI_MASK_KINDS` | `rrn,frn,brn,crn,card,account,passport,license,secret` | What is replaced; add `phone` and `email` here |
+| `QAECHI_MASK_OUTPUT` | empty | Kinds covered in stored quotes (`900101-1******`), or `default` for the list above. Needs parser 2.16 |
 
-Names and addresses are not covered. Results and the database hold the real numbers as before. The
-details are in the parser's [README](https://github.com/qaechi/qaechi-parser#id-numbers-and-external-models).
+Names and addresses are not covered. Without `QAECHI_MASK_OUTPUT`, results, the cache and the sink
+tables hold the real numbers. With it, the parser covers quotes before it caches and stores a result,
+so the sink writes covered quotes too; values stay unless the request marks the field `sensitive`.
+Results stored earlier keep their numbers. The details are in the parser's
+[README](https://github.com/qaechi/qaechi-parser#id-numbers-in-stored-results).
 
-The **Security** row of the dashboard shows hidden characters, pages with instruction-like text and ID
-numbers replaced, as counts only. Evidence vectors (`vectors` profile) are made by qaechi-sink, which
+The **Security** row of the dashboard shows hidden characters, pages with instruction-like text, ID
+numbers replaced before model calls and ID numbers covered in stored results, as counts only. Evidence vectors (`vectors` profile) are made by qaechi-sink, which
 does not use this setting: `QAECHI_SINK_EMBEDDING_URL` receives the text as it is.
 
 ## Scanned documents (OCR)
