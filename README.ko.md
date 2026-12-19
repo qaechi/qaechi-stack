@@ -332,16 +332,16 @@ Renovate가 구성 요소마다 PR을 하나씩 열어 구성 요소 하나만 �
 | pgvector (PostgreSQL 이미지 안) | 0.8.7. 릴리스 소스를 SHA-256으로 확인해 빌드 |
 | SeaweedFS (Scale 스택, `lake` 프로필) | 4.58 (Alpine), Alpine 업데이트로 다시 빌드, S3 API는 loopback만 |
 | Redis (Scale 스택) | 8.12.0 (Alpine 3.23), Alpine 업데이트로 다시 빌드, `redis` 사용자로 실행, 내부망 전용 |
-| Ollama (`ollama` 프로필) | 0.40.22, 내부망 전용. 모델은 처음 기동할 때 받음 |
+| Ollama (`ollama` 프로필) | 0.40.24, 내부망 전용. 모델은 처음 기동할 때 받음 |
 
 쓰지 않는 Grafana 번들 플러그인은 [`images/grafana`](images/grafana/Dockerfile)에서 지워서 대부분의 취약점을
 원천적으로 없앱니다. 아직 어떤 정식 릴리스에서도 수정되지 않은 항목만 [`.trivyignore.yaml`](.trivyignore.yaml)에
 파일 단위 범위, 사유, 만료일과 함께 적습니다. 만료되면 스캔이 다시 실패하고, 수정 버전을 고정하는 즉시
-항목을 지웁니다. 현재 예외(2026-12-17 검토): 2027-01-31 만료는 Tempo 3.1.2(OpenTelemetry Collector DoS),
+항목을 지웁니다. 현재 예외(2026-12-19 검토): 2027-01-31 만료는 Tempo 3.1.2(OpenTelemetry Collector DoS),
 Grafana의 Tempo 플러그인(x/net DoS, pseudo-version 오탐 2건), Grafana 바이너리(OpenFGA, 이 스택에서
-켜지 않는 권한 엔진에서만 사용)입니다. 2027-01-15 만료는 Ollama 0.40.22(glibc. Ubuntu에는 수정본이 있지만
+켜지 않는 권한 엔진에서만 사용)입니다. 2027-01-15 만료는 Ollama 0.40.24(shadow-utils. Ubuntu에는 수정본이 있지만
 이를 담은 Ollama 이미지가 아직 없음)와
-2026-12-10에 공개된 Go CVE 6건(Go 1.27.5와 x/net 0.64.0에서 수정. Tempo, Grafana, VictoriaMetrics, Ollama는
+2026-12-10에 공개된 Go CVE 6건(Go 1.27.5와 x/net 0.64.0에서 수정. Tempo, Grafana, VictoriaMetrics는
 이를 담은 릴리스가 아직 없고, SeaweedFS 4.58은 x/net만 남음)입니다.
 
 ## 구조

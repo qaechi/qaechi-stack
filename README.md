@@ -347,18 +347,18 @@ component when a newer version appears, so a single component can be updated and
 | pgvector (in the PostgreSQL image) | 0.8.7, built from the release source checked by SHA-256 |
 | SeaweedFS (Scale stack, `lake` profile) | 4.58 (Alpine), rebuilt with Alpine updates, S3 API on loopback |
 | Redis (Scale stack) | 8.12.0 (Alpine 3.23), rebuilt with Alpine updates, runs as `redis`, internal network only |
-| Ollama (`ollama` profile) | 0.40.22, internal network only; models are downloaded at first start |
+| Ollama (`ollama` profile) | 0.40.24, internal network only; models are downloaded at first start |
 
 Unused bundled Grafana plugins are removed in [`images/grafana`](images/grafana/Dockerfile), which
 clears most findings at the source. Findings that no released upstream version has fixed yet are
 listed in [`.trivyignore.yaml`](.trivyignore.yaml), each scoped to one file, with a reason and an
 expiry date. When an entry expires the scan fails again, and entries are removed as soon as a fixed
-release is pinned. Current exceptions (reviewed 2026-12-17): Tempo 3.1.2 (OpenTelemetry
+release is pinned. Current exceptions (reviewed 2026-12-19): Tempo 3.1.2 (OpenTelemetry
 Collector DoS), Grafana's Tempo plugin (x/net DoS, two pseudo-version matches) and the Grafana
 binary (OpenFGA, used only by an authorization engine this stack does not turn on), which expire
-2027-01-31; and Ollama 0.40.22 (glibc, Ubuntu has the fix but no Ollama image carries it yet) and six
-Go CVEs published 2026-12-10 (fixed in Go 1.27.5 and x/net 0.64.0, which no Tempo, Grafana,
-VictoriaMetrics or Ollama release has yet; SeaweedFS 4.58 lacks only the x/net part), which expire
+2027-01-31; and Ollama 0.40.24 (shadow-utils, Ubuntu has the fix but no Ollama image carries it yet) and
+six Go CVEs published 2026-12-10 (fixed in Go 1.27.5 and x/net 0.64.0, which no Tempo, Grafana or
+VictoriaMetrics release has yet; SeaweedFS 4.58 lacks only the x/net part), which expire
 2027-01-15.
 
 ## Layout

@@ -4,9 +4,9 @@
 # exact file, with a reason and an expiry date. When an entry expires CI fails again and forces a
 # review. Remove the entry as soon as an upstream release ships the fix (bump versions.env).
 #
-# Reviewed 2026-12-04 against grafana/grafana 13.3.2, and 2026-12-12 against grafana/tempo 3.1.2
-# and ollama/ollama 0.40.22, all still the latest stable releases (no newer release or security
-# image tag). Tempo and Ollama are never published outside the compose network.
+# Reviewed 2026-12-04 against grafana/grafana 13.3.2, and 2026-12-12 against grafana/tempo 3.1.2,
+# both the latest stable releases at the time, and 2026-12-19 against ollama/ollama 0.40.24.
+# Tempo and Ollama are never published outside the compose network.
 vulnerabilities:
   # Tempo 3.1.2 binary. 3.1.2 (2026-12-10) fixed go-jose, x/net and klauspost/compress; the
   # OpenTelemetry Collector is still v0.153.0 there (the backport, grafana/tempo#8561, is open).
@@ -54,22 +54,22 @@ vulnerabilities:
       authorization engine, which is off by default and not enabled in this stack (no
       GF_FEATURE_TOGGLES); Grafana is published on loopback.
 
-  # Ollama 0.40.22 (ollama profile), Ubuntu 24.04 base. Reviewed 2026-12-12: 0.40.22 is the
-  # newest release (2026-12-11) and still has libc6 2.39-0ubuntu8.12; Ubuntu fixed it in 8.13, so
-  # the next Ollama image should carry it. Short expiry because Ollama releases often.
-  - id: CVE-2026-136270
-    purls: ["pkg:deb/ubuntu/libc6", "pkg:deb/ubuntu/libc-bin"]
+  # Ollama 0.40.24 (ollama profile), Ubuntu 24.04 base. Reviewed 2026-12-19: 0.40.24 is the newest
+  # release (2026-12-17) and still has login and passwd 1:4.13+dfsg1-4ubuntu3.2; Ubuntu fixed them
+  # in 4ubuntu3.4. Short expiry because Ollama releases often.
+  - id: CVE-2026-150246
+    purls: ["pkg:deb/ubuntu/login", "pkg:deb/ubuntu/passwd"]
     expired_at: 2027-01-15
     statement: >-
-      glibc privilege escalation in AT_SECURE (setuid) programs through OUTPUT_CHARSET, which needs
-      a local user able to start such a program with chosen environment variables. The container
-      runs only the Ollama server, has no published ports and is reachable only from the stack's
-      network.
+      shadow-utils, local privilege escalation when a root service passes text chosen by a user to
+      usermod (AccountsService does). The container runs only the Ollama server, which never calls
+      usermod, has no AccountsService and no published ports.
 
   # Go standard library and golang.org/x/net, published 2026-12-10. Fixed in Go 1.27.5 and 1.26.12
   # (2026-12-08) and x/net 0.64.0. Reviewed 2026-12-17 against the newest releases, not only the
-  # versions used here: Grafana 13.4.0 and 13.3.3, Tempo 3.1.2, VictoriaMetrics 1.158.0 and Ollama
-  # 0.40.23 have neither fix. SeaweedFS 4.58 is built with Go 1.27.5 and lacks only x/net 0.64.0.
+  # versions used here: Grafana 13.4.0 and 13.3.3, Tempo 3.1.2 and VictoriaMetrics 1.158.0 have
+  # neither fix. Ollama 0.40.24 has both, so it needs no entry. SeaweedFS 4.58 is built with Go
+  # 1.27.5 and lacks only x/net 0.64.0.
   # Grafana and VictoriaMetrics use Go 1.27.5 on their main branch. All are denial of service except
   # CVE-2026-97053.
   - id: CVE-2026-97044
@@ -77,7 +77,6 @@ vulnerabilities:
       - "tempo"
       - "victoria-metrics-prod"
       - "usr/bin/weed"
-      - "usr/bin/ollama"
       - "usr/share/grafana/bin/grafana"
       - "usr/share/grafana/data/plugins-bundled/prometheus/**"
       - "usr/share/grafana/data/plugins-bundled/tempo/**"
@@ -90,7 +89,6 @@ vulnerabilities:
       - "tempo"
       - "victoria-metrics-prod"
       - "usr/bin/weed"
-      - "usr/bin/ollama"
       - "usr/share/grafana/bin/grafana"
       - "usr/share/grafana/data/plugins-bundled/prometheus/**"
       - "usr/share/grafana/data/plugins-bundled/tempo/**"
@@ -102,7 +100,6 @@ vulnerabilities:
     paths:
       - "tempo"
       - "victoria-metrics-prod"
-      - "usr/bin/ollama"
       - "usr/share/grafana/bin/grafana"
       - "usr/share/grafana/data/plugins-bundled/prometheus/**"
       - "usr/share/grafana/data/plugins-bundled/tempo/**"
@@ -115,7 +112,6 @@ vulnerabilities:
     paths:
       - "tempo"
       - "victoria-metrics-prod"
-      - "usr/bin/ollama"
       - "usr/share/grafana/bin/grafana"
       - "usr/share/grafana/data/plugins-bundled/prometheus/**"
       - "usr/share/grafana/data/plugins-bundled/tempo/**"
@@ -138,7 +134,6 @@ vulnerabilities:
     paths:
       - "tempo"
       - "victoria-metrics-prod"
-      - "usr/bin/ollama"
       - "usr/share/grafana/bin/grafana"
       - "usr/share/grafana/data/plugins-bundled/prometheus/**"
       - "usr/share/grafana/data/plugins-bundled/tempo/**"
