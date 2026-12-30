@@ -53,12 +53,20 @@
       depNameTemplate: "qaechi-batch",
       datasourceTemplate: "pypi",
     },
+    {
+      customType: "regex",
+      description: "qaechi-eval in versions.env",
+      managerFilePatterns: ["/^versions\\.env$/"],
+      matchStrings: ["QAECHI_EVAL_VERSION=(?<currentValue>\\S+)"],
+      depNameTemplate: "qaechi-eval",
+      datasourceTemplate: "pypi",
+    },
   ],
   packageRules: [
     {
       // Our own modules: no waiting period, and the PR title says what it is.
       matchDatasources: ["pypi"],
-      matchPackageNames: ["qaechi-parser", "qaechi-sink", "qaechi-batch"],
+      matchPackageNames: ["qaechi-parser", "qaechi-sink", "qaechi-batch", "qaechi-eval"],
       minimumReleaseAge: null,
       commitMessageTopic: "{{depName}}",
     },

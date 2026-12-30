@@ -44,6 +44,21 @@ Lite는 Redis 없이 동작합니다. 모델 호출을 제공자 한도 안에 �
 `QAECHI_LLM_TPM`을 설정하세요. 파서 프로세스 하나가 직접 한도를 지킵니다. `QAECHI_CACHE=on`이면 같은
 파일과 요청의 결과를 그 프로세스 메모리에서 재사용합니다.
 
+### 내 문서로 측정
+
+Lite의 `eval` 프로필은 이 스택의 파서 버전과 모델 설정으로
+[qaechi-eval](https://github.com/qaechi/qaechi-eval)을 실행합니다. 문서와 정답지(`cases.json`)를 `eval/`에
+넣으세요. 이 폴더의 파일은 git에 올라가지 않습니다.
+
+```bash
+compose="docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml"
+$compose run --rm --build eval run cases.json -o results/before.jsonl
+$compose run --rm eval score cases.json results/before.jsonl
+```
+
+Linux에서는 `eval/`에 쓸 수 있도록 `--rm` 뒤에 `--user "$(id -u)"`를 더합니다. Scale과 Batch도 같은 파서와
+모델을 씁니다. 모델을 바꾸거나 대량 실행을 시작하기 전에 Lite에서 측정하세요.
+
 ## Scale 스택
 
 ```text
@@ -354,6 +369,8 @@ images/parser/               PyPI에서 설치하는 qaechi-parser 이미지
 images/grafana/              쓰지 않는 번들 데이터 소스 플러그인을 지운 Grafana
 images/sink/                 PyPI에서 설치하는 qaechi-sink 이미지
 images/batch/                PyPI에서 설치하는 qaechi-batch 이미지
+images/eval/                 PyPI에서 설치하는 qaechi-eval 이미지(Lite의 eval 프로필)
+eval/                        eval 프로필이 읽을 내 문서와 정답지. git에서 제외
 manifests/                   배치 manifest 예시. batch 서비스에 마운트
 images/kafka/, images/postgres/, images/redis/  아직 공식 이미지에 없는 보안 수정을 더한 이미지
                              (images/postgres/는 pgvector도 추가)

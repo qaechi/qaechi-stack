@@ -20,7 +20,7 @@ services:
     image: qaechi/parser:${QAECHI_PARSER_VERSION}${QAECHI_PARSER_IMAGE_VARIANT:+-ocr}
     # Built here, never pulled: a same-named image on a registry is not ours.
     pull_policy: build
-    environment:
+    environment: &parser-environment
       QAECHI_INTERNAL_TOKEN: ${QAECHI_INTERNAL_TOKEN:?set in .env}
       QAECHI_SOURCE_DIR: /data
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -121,6 +121,36 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+    restart: "no"
+
+  # Scores this stack's parser and models on your own documents; runs one command and exits:
+  #   docker compose ... run --rm --build eval run cases.json -o results/a.jsonl
+  # Not part of `up`. Same settings as the parser, without its metrics: test runs would mix with
+  # real jobs on the dashboard.
+  eval:
+    build:
+      context: ../../images/eval
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?set in versions.env}
+        QAECHI_EVAL_VERSION: ${QAECHI_EVAL_VERSION:?set in versions.env}
+        QAECHI_PARSER_VERSION: ${QAECHI_PARSER_VERSION:?set in versions.env}
+        QAECHI_PARSER_IMAGE_VARIANT: ${QAECHI_PARSER_IMAGE_VARIANT:-}
+    image: qaechi/eval:${QAECHI_EVAL_VERSION}${QAECHI_PARSER_IMAGE_VARIANT:+-ocr}
+    pull_policy: build
+    profiles: [eval]
+    environment:
+      <<: *parser-environment
+      QAECHI_CACHE: "off"
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: ""
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
+    volumes:
+      - ../../eval:/eval
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+        required: false
     restart: "no"
 
   victoriametrics:

@@ -135,6 +135,15 @@ jobs:
                          and .QAECHI_MASK_FOR_MODEL == "external" and .QAECHI_MASK_KINDS == "rrn,card"
                          and .QAECHI_MASK_OUTPUT == "default")' /tmp/c.json > /dev/null
           done
+      - name: The eval profile has the parser's settings and stays out of a normal start
+        run: |
+          printf 'QAECHI_INTERNAL_TOKEN=x\nGRAFANA_ADMIN_PASSWORD=x\n' > .env
+          compose() { docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml "$@"; }
+          compose config --services | { ! grep -qx eval; }
+          COMPOSE_PROFILES=eval QAECHI_GRADE_MODEL=judge compose config --format json > /tmp/c.json
+          jq -e '.services.eval.environment
+                 | .QAECHI_GRADE_MODEL == "judge" and .QAECHI_CACHE == "off"
+                   and .OTEL_EXPORTER_OTLP_METRICS_ENDPOINT == ""' /tmp/c.json > /dev/null
       - name: shellcheck
         run: shellcheck config/ollama/pull-models.sh scripts/ollama-smoke.sh
 
@@ -145,7 +154,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same list as security.yml.
-        image: [parser, parser-ocr, grafana, sink, batch, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE, OLLAMA_IMAGE]
+        image: [parser, parser-ocr, grafana, sink, batch, eval, kafka, postgres, redis, seaweedfs, victoriametrics, TEMPO_IMAGE, OLLAMA_IMAGE]
     steps:
       - uses: actions/checkout@v7
       - name: Resolve image
