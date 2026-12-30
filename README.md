@@ -44,6 +44,21 @@ Lite runs without Redis. To keep model calls under your provider's limits, set `
 and `QAECHI_LLM_TPM` in `.env`; the one parser process enforces them itself. `QAECHI_CACHE=on`
 reuses results for the same file and request from that process's memory.
 
+### Measure your own documents
+
+The `eval` profile of Lite runs [qaechi-eval](https://github.com/qaechi/qaechi-eval) with the
+parser version and model settings of this stack. Put the documents and their answer sheet
+(`cases.json`) in `eval/`; git ignores everything there.
+
+```bash
+compose="docker compose --env-file versions.env --env-file .env -f stacks/lite/docker-compose.yml"
+$compose run --rm --build eval run cases.json -o results/before.jsonl
+$compose run --rm eval score cases.json results/before.jsonl
+```
+
+On Linux add `--user "$(id -u)"` after `--rm`, so that it can write to `eval/`. Scale and Batch use
+the same parser and models: measure on Lite before you change the model or start a large run.
+
 ## Scale stack
 
 ```text
@@ -370,6 +385,8 @@ images/parser/               qaechi-parser image built from PyPI
 images/grafana/              Grafana without unused bundled data source plugins
 images/sink/                 qaechi-sink image built from PyPI
 images/batch/                qaechi-batch image built from PyPI
+images/eval/                 qaechi-eval image built from PyPI (eval profile of Lite)
+eval/                        your documents and answer sheet for the eval profile, ignored by git
 manifests/                   sample batch manifests, mounted into the batch service
 images/kafka/, images/postgres/, images/redis/  official images with security fixes not yet released upstream
                              (images/postgres/ also adds pgvector)
